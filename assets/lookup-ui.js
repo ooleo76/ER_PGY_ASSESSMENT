@@ -7,13 +7,13 @@ var LookupUI = (function () {
   var WD = ['日', '一', '二', '三', '四', '五', '六'];
   var TYPES = ['急診住院醫師', '外訓住院醫師', 'PGY', 'UGY', '牙科Intern'];          // 職稱（篩選與分組）
   var TITLE = { '急診R': '急診住院醫師', '他科R': '外訓住院醫師', 'PGY1': 'PGY', 'PGY2': 'PGY', 'PGY': 'PGY', 'UGY': 'UGY', '牙科intern': '牙科Intern' };
-  var LABEL = { '急診R': '急診住院醫師', '他科R': '外訓住院醫師', 'PGY1': 'PGY1', 'PGY2': 'PGY2', 'PGY': 'PGY', 'UGY': 'UGY', '牙科intern': '牙科Intern' };
+  var LABEL = { '急診R': '急診R', '他科R': '外訓R', 'PGY1': 'PGY1', 'PGY2': 'PGY2', 'PGY': 'PGY', 'UGY': 'UGY', '牙科intern': '牙科intern' };   // 名字後面的職級
   var TCLS = { '急診R': 't-r', '他科R': 't-xr', 'PGY1': 't-p1', 'PGY2': 't-p2', 'PGY': 't-p2', 'UGY': 't-u', '牙科intern': 't-d' };
   function titleOf(t) { return TITLE[t] || t; }
   var PERIODS = ['白班', '小夜', '大夜'];
   function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function badge(t) { return '<span class="bd ' + (TCLS[t] || 't-r') + '">' + esc(LABEL[t] || t) + '</span>'; }
-  function nm(n, t) { return '<span class="lk-nm ' + (TCLS[t] || 't-a') + '">' + esc(n) + '</span>'; }
+  function nm(n, t) { return '<span class="lk-nm ' + (TCLS[t] || 't-a') + '">' + esc(n) + (t && LABEL[t] ? '<small>' + esc(LABEL[t]) + '</small>' : '') + '</span>'; }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function iso(M, d) { return M.year + '-' + pad(M.month) + '-' + pad(d); }
   function wdOf(M, d) { return WD[new Date(M.year, M.month - 1, d).getDay()]; }
@@ -83,12 +83,13 @@ var LookupUI = (function () {
   function attending(el, M, ui, opts) {
     opts = opts || {};
     var IX = index(M); defaults(M, ui, 'att');
+    if (ui.attAll === undefined) ui.attAll = true;
     var withP = M.attendings.filter(function (a) { return IX.att[a.name]; }), without = M.attendings.filter(function (a) { return !IX.att[a.name]; });
     if (!IX.attP[ui.att]) ui.att = (opts.prefer && IX.att[opts.prefer]) ? opts.prefer : (withP[0] || M.attendings[0] || {}).name;
     var a = IX.attP[ui.att];
     var opt = function (p) { var n = IX.att[p.name] ? new Set(IX.att[p.name].map(function (x) { return x.d + x.code; })).size : 0; return '<option' + (p.name === ui.att ? ' selected' : '') + ' value="' + esc(p.name) + '">' + esc(p.name) + (n ? '（' + n + ' 班）' : '') + '</option>'; };
     var h = '<div class="card row">' + '<label class="fld"><span>主治醫師</span><select data-k="att"><optgroup label="這個月有帶學員">' + withP.map(opt).join('') + '</optgroup><optgroup label="這個月沒有帶學員">' + without.map(opt).join('') + '</optgroup></select></label>' +
-      controlsCommon(M, ui, 'att') + '<label class="lk-tog"><input type="checkbox" data-k="attAll"' + (ui.attAll ? ' checked' : '') + '>也顯示沒帶學員的班</label></div>';
+      controlsCommon(M, ui, 'att') + '<label class="lk-tog"><input type="checkbox" data-k="attAll"' + (ui.attAll ? ' checked' : '') + '>顯示整個月的班（含沒帶學員的班）</label></div>';
     if (!a) { el.innerHTML = h + '<p class="empty">這個月沒有主治資料。</p>'; return; }
     var inR = function (d) { var x = iso(M, d); return x >= ui.attFrom && x <= ui.attTo; };
     var ps = (IX.att[a.name] || []).filter(function (p) { return typeOk(ui.attTypes, p.type) && (!p.period || ui.attPer.indexOf(p.period) >= 0) && inR(p.d); });
@@ -103,20 +104,20 @@ var LookupUI = (function () {
         return ui.attAll ? '<div class="lk-sh dim"><code>' + esc(s.code) + '</code></div>' : '';
       }).join('');
     }, ui.attFrom, ui.attTo);
-    var list = ui.attAll ? clinical.map(function (s) { return { d: s.d, code: s.code, arr: slots[s.d + '|' + s.code] || [] }; }) :
+    var list = ui.attAll ? a.shifts.filter(function (s) { return inR(s.d); }).map(function (s) { return { d: s.d, code: s.code, arr: slots[s.d + '|' + s.code] || [], off: EDCore.isNonClinical(s.code) || EDCore.isTeaching(s.code) }; }) :
       Object.keys(slots).map(function (k) { return { d: +k.split('|')[0], code: k.split('|')[1], arr: slots[k] }; });
     list.sort(function (x, y) { return x.d - y.d; });
     el._copy = [['日期', '星期', '班別', '時段', '學員', '職稱']];
     var rows = list.map(function (x) {
       var per = EDCore.periodOf(x.code);
       if (x.arr.length) x.arr.forEach(function (p) { el._copy.push([p.date, p.wd, x.code, per, p.tr, LABEL[p.type] || p.type]); }); else el._copy.push([iso(M, x.d), wdOf(M, x.d), x.code, per, '', '']);
-      return [M.month + '/' + x.d, wdOf(M, x.d), esc(x.code), esc(per), x.arr.length ? x.arr.map(function (p) { return esc(p.tr) + ' ' + badge(p.type); }).join('　') : '<span class="muted">—</span>'];
+      return [M.month + '/' + x.d, wdOf(M, x.d), esc(x.code), x.off ? '<span class="muted">非臨床</span>' : esc(per), x.arr.length ? x.arr.map(function (p) { return esc(p.tr) + ' ' + badge(p.type); }).join('　') : '<span class="muted">—</span>'];
     });
     var tally = {}; ps.forEach(function (p) { (tally[p.tr] = tally[p.tr] || { type: p.type, ds: [] }).ds.push(M.month + '/' + p.d + ' ' + p.code); });
     h += '<div class="lk-two"><div><h3>每一班</h3>' + table(['日期', '星期', '班別', '時段', '學員'], rows) +
       (opts.copy ? '<button type="button" class="btn ghost" data-copy style="margin-top:10px">複製表格</button>' : '') + '</div><div><h3>帶過的人</h3>' +
       (Object.keys(tally).sort(function (x, y) { return tally[y].ds.length - tally[x].ds.length; }).map(function (n) {
-        return '<div class="lk-tl"><span>' + nm(n, tally[n].type) + ' ' + badge(tally[n].type) + '</span><b>' + tally[n].ds.length + ' 班</b><small>' + esc(tally[n].ds.join('、')) + '</small></div>';
+        return '<div class="lk-tl"><span><span class="lk-nm ' + (TCLS[tally[n].type] || 't-a') + '">' + esc(n) + '</span> ' + badge(tally[n].type) + '</span><b>' + tally[n].ds.length + ' 班</b><small>' + esc(tally[n].ds.join('、')) + '</small></div>';
       }).join('') || '<p class="muted">沒有符合條件的學員</p>') + '</div></div>';
     el.innerHTML = h;
     bind(el, M, ui, opts, function () { attending(el, M, ui, opts); });
