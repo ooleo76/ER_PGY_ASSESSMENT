@@ -162,7 +162,12 @@ var EDCore = (function () {
     for (var c = hd.c + 1; c < head.length; c++) {
       var h = normName(head[c]);
       if (!h) continue;
-      if (isKnownCode(normCode(h))) break;           // 進入右側代號統計區
+      if (isKnownCode(normCode(h))) {                // 代號：連續好幾個代號＝右側代號統計區，停；零星的統計欄（V、S…）略過
+        var ahead = [], k;
+        for (k = c + 1; k < head.length && ahead.length < 4; k++) { var hk = normName(head[k]); if (hk) ahead.push(hk); }
+        if (ahead.length && ahead.filter(function (x) { return isKnownCode(normCode(x)); }).length >= Math.min(3, ahead.length)) break;
+        skipped.push(h); continue;
+      }
       if (!isNameLike(h)) { skipped.push(h); continue; }
       var pid = pidRow >= 0 ? cell(rows, pidRow, c) : '';
       var tag = '';
