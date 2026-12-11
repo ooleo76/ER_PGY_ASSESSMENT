@@ -214,7 +214,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--wash)}
 code{font-family:inherit;font-weight:600}
 .ev input[type=number]{width:100%;background:var(--bg);border:1px solid var(--rule);border-radius:14px;min-height:52px;padding:6px 10px;-moz-appearance:textfield;appearance:textfield}
 .ev input[type=number]::-webkit-inner-spin-button,.ev input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-.ad-tb select[data-f=grade]{min-width:84px}.ad-tb select[data-f=title]{min-width:128px}
+.ad-tb select[data-f=grade]{min-width:84px}.ad-tb select[data-f=title],.ad-tb select[data-f=role]{min-width:128px}
 .nopid{color:#C8553D}
 @media print{.nopid,.toast{display:none !important}}
 
@@ -250,7 +250,7 @@ code{font-family:inherit;font-weight:600}
 .warnbox{border-left:4px solid var(--brick)}
 /* 主治自己的整月班表 */
 .sched{border-top:1px solid var(--rule)}
-.sd{display:grid;grid-template-columns:96px 96px minmax(0,1fr);gap:4px 10px;align-items:start;padding:9px 6px;border-bottom:1px solid var(--rule)}
+.sd{display:grid;grid-template-columns:minmax(150px,auto) minmax(0,1fr);gap:4px 10px;align-items:start;padding:9px 6px;border-bottom:1px solid var(--rule)}
 .sd-d{font-weight:600;white-space:nowrap}.sd-d span{font-weight:400;color:var(--muted);font-size:13px}
 .sd-c{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .sd.dim{color:var(--muted)}.sd.dim code{border-style:dashed}
@@ -259,7 +259,7 @@ code{font-family:inherit;font-weight:600}
 .pp small{font-size:12px;color:var(--muted)}
 a.pp{box-shadow:inset 0 0 0 1px var(--teal)}a.pp:hover{background:var(--wash)}
 .pp.oth{background:transparent;box-shadow:inset 0 0 0 1px var(--rule)}
-@media(max-width:560px){.sd{grid-template-columns:92px minmax(0,1fr)}.sd-p{grid-column:1/-1}.sd.none{grid-template-columns:92px auto minmax(0,1fr);align-items:center}.sd.none .sd-p{grid-column:auto;text-align:right}.sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.sd{grid-template-columns:minmax(0,1fr)}.sd.none{grid-template-columns:minmax(0,1fr) auto;align-items:center}.sd.none .sd-p{text-align:right}.sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* 評量表 */
 .ev .who{min-height:46px;display:flex;align-items:center;gap:8px;font-weight:600}
 .pick{display:flex;flex-wrap:wrap;gap:8px}.pick .chip{min-height:46px;font-size:16px}.pick small{color:var(--muted);font-size:12px}
@@ -312,3 +312,78 @@ table.heat{border-collapse:separate;border-spacing:2px;font-size:13px}
 @media print{.ver,.top .tr,.tip{display:none !important}}
 .lk-nm small{margin-left:2px;font-weight:500;font-size:.82em;opacity:.85}
 .cv .lab{font-size:13px}
+
+/* v3.2 */
+.vwarn{margin-bottom:12px}
+.sd-d{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dc-d{font-weight:600;white-space:nowrap}.dc-d small{font-weight:400;color:var(--muted);font-size:13px}
+.sd-d code{font-weight:700}
+.sd-p{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.sd-p .pp{margin:0}
+.sd.none .sd-p{align-items:flex-end}
+.sd-st{margin-top:2px}
+.pn{font-weight:600}.pn small{font-weight:400;color:var(--muted);font-size:13px}
+.sd-p>.pn{display:block}
+.pill.warnp{background:transparent;color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
+.btn.sm{min-height:36px;padding:4px 12px;font-size:14px}
+.fill{display:inline-flex;gap:6px;align-items:center}
+.fill input{width:74px;min-height:36px;font-size:16px;border:1px solid var(--rule);border-radius:8px;padding:4px 8px;background:var(--bg);color:var(--ink)}
+/* 評量表：換一題做成選項；病人數之後再補 */
+.ev-swap{display:flex;gap:10px;align-items:center;width:100%;margin-top:8px;padding:9px 11px;border-radius:12px;border:1px dashed var(--muted);background:transparent;color:var(--ink);font-size:15px;line-height:1.35;text-align:left;cursor:pointer;min-height:44px;touch-action:manipulation}
+.ev-swap i{flex:none;font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:15px;background:var(--card);color:var(--teal)}
+.ev-swap small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.ev-swap:hover{border-color:var(--teal);background:var(--wash)}
+.ev-later{display:flex;gap:10px;align-items:center;margin-top:10px;padding:8px 11px;border-radius:12px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font-size:15px;cursor:pointer;min-height:44px}
+.ev-later i{flex:none;font-style:normal;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font-size:14px;box-shadow:inset 0 0 0 1.5px var(--muted)}
+.ev-later[aria-pressed=true]{border-color:var(--amber);box-shadow:inset 0 0 0 1.5px var(--amber)}
+.ev-later[aria-pressed=true] i{background:var(--amber);color:#fff;box-shadow:none}
+.ev-item.later .ev-num,.ev-item.later .ev-quick{opacity:.4}
+.ev-self{text-align:center;margin:14px 0 4px;color:var(--muted)}
+.ownnote{border-left:4px solid var(--teal)}
+/* PGY 看診量 */
+.load{display:grid;gap:6px;margin:8px 0 4px}
+.ld{display:grid;grid-template-columns:96px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:14px}
+.ld-d{white-space:nowrap}.ld-d code{font-size:12px}
+.ld-bar{position:relative;height:14px;border-radius:7px;background:var(--card)}
+.ld-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:var(--s-series)}
+.ld-bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
+.ld-n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.below{color:var(--brick)!important;font-weight:700}.below::after{content:' ▼';font-size:.8em}
+.sum .bad b{color:var(--brick)}
+/* 管理頁：進度表 */
+.p-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0 10px;align-items:center}
+.p-legend span{display:inline-flex;gap:6px;align-items:center}
+table.prog{border-collapse:separate;border-spacing:2px;font-size:13px}
+table.prog th,table.prog td{padding:0;text-align:center;min-width:30px;height:30px}
+table.prog thead th{font-weight:600;color:var(--muted);font-size:12px;line-height:1.1}
+table.prog thead th small{display:block;font-weight:400}
+table.prog th.nm{position:sticky;left:0;z-index:1;background:var(--bg);text-align:left;padding:0 10px 0 2px;white-space:nowrap;font-size:14px;color:var(--ink)}
+table.prog th.nm small{font-weight:400;color:var(--muted)}
+table.prog td.we,table.prog th.we{background:var(--wash);border-radius:6px}
+table.prog td.n,table.prog th.n{min-width:52px;padding:0 6px;text-align:right;font-variant-numeric:tabular-nums}
+table.prog td.warn{color:var(--brick);font-weight:700}
+table.prog .last{border-right:2px solid var(--rule);padding-right:10px}
+.pc{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 3px;border-radius:7px;font-size:12.5px;font-weight:700;border:0;line-height:1;font-family:inherit;margin:1px 0}
+button.pc{cursor:pointer}button.pc:hover{outline:2px solid var(--ink);outline-offset:1px}
+.p-done{background:var(--teal);color:var(--teal-ink)}
+.p-late{background:var(--wash);color:var(--teal-deep);box-shadow:inset 0 0 0 1.5px var(--teal)}
+.p-fill{background:var(--amber);color:#fff}
+.p-miss{background:var(--brick);color:#fff}
+.p-wait{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1.5px var(--muted)}
+.p-na{background:var(--card);color:var(--muted);font-weight:400}
+.p-soon{background:transparent;box-shadow:inset 0 0 0 1px var(--rule)}
+.p-none{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--muted);border-style:dashed}
+.todo p{margin:6px 0;line-height:1.6}
+.p-miss-t{color:var(--brick)}.p-fill-t{color:var(--amber)}
+tr.dim td,tr.dim .nm{color:var(--muted)}
+/* 配對查詢：日期旁邊是班別、名字一個一列 */
+.lk-top{display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin-bottom:2px}
+.lk-top .lk-dn{display:inline;margin:0 3px 0 0}
+.lk-top code{font-weight:600;font-size:11.5px;line-height:1;background:var(--bg);border:1px solid var(--rule);border-radius:5px;padding:2px 4px;white-space:nowrap}
+.lk-top code.dim{border-style:dashed;color:var(--muted)}.lk-top code.miss{color:var(--brick)}
+.lk-cell .lk-nm{display:block;margin:0}
+.lk-c{display:block;color:var(--muted);font-size:10.5px}
+.lk-row{white-space:nowrap;line-height:1.7}
+.cv .goal{stroke:var(--amber)}
+@media(max-width:600px){.lk-cell .lk-nm{display:inline-block;margin-right:2px}.lk-top code{font-size:9.5px;padding:1px 2px}}
+@media print{.vwarn{display:none}}

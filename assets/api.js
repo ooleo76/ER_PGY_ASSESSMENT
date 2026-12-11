@@ -1,7 +1,7 @@
 /* ED — 每一頁共用：呼叫後台、登入狀態、本機記憶（先顯示上次的資料再更新）、版本標示 */
 var ED = (function () {
   'use strict';
-  var VERSION = 'v3.1.0';
+  var VERSION = 'v3.2.0';
   var C = window.CONFIG || {}, PREFIX = 'edfb3.';
   var server = { v: '' };
 
@@ -77,8 +77,21 @@ var ED = (function () {
     return post(body).then(function (res) {
       if (res.ok) return res.data;
       if (res.code === 'session' && body.s) clearSess();
-      var e = new Error(res.error || '發生錯誤'); e.code = res.code; throw e;
+      var msg = res.error || '發生錯誤', code = res.code;
+      if (/^不認得的(管理)?動作/.test(msg)) { msg = oldBackend(); code = 'version'; }
+      var e = new Error(msg); e.code = code; throw e;
     }, function () { var e = new Error('連不上後台，請確認網路後再試一次。'); e.code = 'net'; throw e; });
+  }
+
+  // 網頁已更新、後台還是舊版（Apps Script 沒有部署新版本，或 config.js 指到舊的部署）
+  function oldBackend(v) {
+    v = v || server.v;
+    return '後台還是舊版（後台 ' + (v && v !== VERSION ? v : '舊版') + '，網頁 ' + VERSION + '）。請到 Apps Script：「部署 → 管理部署作業」→ 鉛筆 →「版本」選「新版本」→「部署」；' +
+      '並確認 GitHub 的 assets/config.js 填的是這個部署的網址。';
+  }
+  function versionWarn() {
+    return server.v && server.v !== VERSION ? '<div class="card warnbox vwarn"><b>網頁與後台版本不一樣</b>（網頁 ' + esc(VERSION) + '、後台 ' + esc(server.v) + '）。' +
+      (server.v < VERSION ? '後台還是舊版：到 Apps Script「部署 → 管理部署作業」→ 鉛筆 →「版本」選「新版本」→「部署」，並確認 config.js 的網址是這個部署。' : 'GitHub 上的網頁檔案還沒全部更新，請重新上傳後再整理頁面。') + '</div>' : '';
   }
 
   /* ---------- 本機記憶：先顯示上次的資料，同時向後台要新的；有變才重畫 ---------- */
@@ -117,7 +130,7 @@ var ED = (function () {
     if (!months || months.length < 2) return '<span>' + esc(monthLabel(cur)) + '</span>';
     return '<select data-act="month" aria-label="月份">' + months.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + monthLabel(m) + '</option>'; }).join('') + '</select>';
   }
-  return { VERSION: VERSION, C: C, server: server, store: store, esc: esc, hash: hash, toast: toast, md: md, monthLabel: monthLabel, hash2: hashParams, hashParams: hashParams, qrSvg: qrSvg,
+  return { VERSION: VERSION, versionWarn: versionWarn, oldBackend: oldBackend, C: C, server: server, store: store, esc: esc, hash: hash, toast: toast, md: md, monthLabel: monthLabel, hash2: hashParams, hashParams: hashParams, qrSvg: qrSvg,
     badge: badge, status: status, base: base, header: header, sess: sess, setSess: setSess, clearSess: clearSess, ready: ready, post: post, call: call,
     cacheKey: cacheKey, clearCache: clearCache, putCache: putCache, swr: swr, fail: fail, loading: loading, monthSelect: monthSelect };
 })();

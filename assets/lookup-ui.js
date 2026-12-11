@@ -41,16 +41,22 @@ var LookupUI = (function () {
       return '<button type="button" class="chip" data-k="' + k + '" data-v="' + esc(o.v) + '" aria-pressed="' + (sel.indexOf(o.v) >= 0) + '"' + (o.disabled ? ' disabled' : '') + '>' + esc(o.label) + '</button>';
     }).join('') + '</div>';
   }
-  function calendar(M, dayHtml, from, to) {
+  // 月曆：日期旁邊是班別代號，下面一個名字一列
+  //   dayBlocks(d) → [{ code, cls, names:[html] }]
+  function calendar(M, dayBlocks, from, to) {
     var first = new Date(M.year, M.month - 1, 1).getDay();
     var h = '<div class="lk-cal"><div class="lk-ch">' + WD.map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div><div class="lk-cg">';
     for (var i = 0; i < first; i++) h += '<div class="lk-cell empty"></div>';
     for (var d = 1; d <= M.daysInMonth; d++) {
-      var x = iso(M, d), w = new Date(M.year, M.month - 1, d).getDay(), out = (from && x < from) || (to && x > to);
-      h += '<div class="lk-cell' + (out ? ' out' : '') + (w === 0 || w === 6 ? ' we' : '') + '"><span class="lk-dn">' + d + '</span>' + (out ? '' : dayHtml(d)) + '</div>';
+      var x = iso(M, d), w = new Date(M.year, M.month - 1, d).getDay(), out = (from && x < from) || (to && x > to), bl = out ? [] : dayBlocks(d);
+      h += '<div class="lk-cell' + (out ? ' out' : '') + (w === 0 || w === 6 ? ' we' : '') + '"><div class="lk-top"><span class="lk-dn">' + d + '</span>' +
+        bl.map(function (b) { return '<code class="' + (b.cls || '') + '">' + esc(b.code) + '</code>'; }).join('') + '</div>' +
+        bl.filter(function (b) { return b.names.length; }).map(function (b) { return '<div class="lk-sh ' + (b.cls || '') + '">' + (bl.length > 1 ? '<small class="lk-c">' + esc(b.code) + '</small>' : '') + b.names.join('') + '</div>'; }).join('') + '</div>';
     }
     return h + '</div></div>';
   }
+  function dc(M, d, code) { return M.month + '/' + d + '<small class="muted">（' + wdOf(M, d) + '）</small> <code>' + esc(code) + '</code>'; }
+  function stack(list) { return list.length ? list.map(function (x) { return '<div class="lk-row">' + x + '</div>'; }).join('') : '<span class="muted">—</span>'; }
   function table(head, rows) {
     return '<div class="scroll"><table class="lk-tb"><thead><tr>' + head.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       (rows.length ? rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') : '<tr><td colspan="' + head.length + '" class="muted">沒有符合條件的班</td></tr>') + '</tbody></table></div>';
@@ -100,9 +106,9 @@ var LookupUI = (function () {
     h += calendar(M, function (d) {
       return a.shifts.filter(function (s) { return s.d === d; }).map(function (s) {
         var arr = slots[d + '|' + s.code];
-        if (arr) return '<div class="lk-sh"><code>' + esc(s.code) + '</code>' + arr.map(function (p) { return nm(p.tr, p.type); }).join('') + '</div>';
-        return ui.attAll ? '<div class="lk-sh dim"><code>' + esc(s.code) + '</code></div>' : '';
-      }).join('');
+        if (arr) return { code: s.code, names: arr.map(function (p) { return nm(p.tr, p.type); }) };
+        return ui.attAll ? { code: s.code, cls: 'dim', names: [] } : null;
+      }).filter(Boolean);
     }, ui.attFrom, ui.attTo);
     var list = ui.attAll ? a.shifts.filter(function (s) { return inR(s.d); }).map(function (s) { return { d: s.d, code: s.code, arr: slots[s.d + '|' + s.code] || [], off: EDCore.isNonClinical(s.code) || EDCore.isTeaching(s.code) }; }) :
       Object.keys(slots).map(function (k) { return { d: +k.split('|')[0], code: k.split('|')[1], arr: slots[k] }; });
@@ -111,10 +117,10 @@ var LookupUI = (function () {
     var rows = list.map(function (x) {
       var per = EDCore.periodOf(x.code);
       if (x.arr.length) x.arr.forEach(function (p) { el._copy.push([p.date, p.wd, x.code, per, p.tr, LABEL[p.type] || p.type]); }); else el._copy.push([iso(M, x.d), wdOf(M, x.d), x.code, per, '', '']);
-      return [M.month + '/' + x.d, wdOf(M, x.d), esc(x.code), x.off ? '<span class="muted">非臨床</span>' : esc(per), x.arr.length ? x.arr.map(function (p) { return esc(p.tr) + ' ' + badge(p.type); }).join('　') : '<span class="muted">—</span>'];
+      return [dc(M, x.d, x.code), x.off ? '<span class="muted">非臨床</span>' : esc(per), stack(x.arr.map(function (p) { return esc(p.tr) + ' ' + badge(p.type); }))];
     });
     var tally = {}; ps.forEach(function (p) { (tally[p.tr] = tally[p.tr] || { type: p.type, ds: [] }).ds.push(M.month + '/' + p.d + ' ' + p.code); });
-    h += '<div class="lk-two"><div><h3>每一班</h3>' + table(['日期', '星期', '班別', '時段', '學員'], rows) +
+    h += '<div class="lk-two"><div><h3>每一班</h3>' + table(['日期・班別', '時段', '學員'], rows) +
       (opts.copy ? '<button type="button" class="btn ghost" data-copy style="margin-top:10px">複製表格</button>' : '') + '</div><div><h3>帶過的人</h3>' +
       (Object.keys(tally).sort(function (x, y) { return tally[y].ds.length - tally[x].ds.length; }).map(function (n) {
         return '<div class="lk-tl"><span><span class="lk-nm ' + (TCLS[tally[n].type] || 't-a') + '">' + esc(n) + '</span> ' + badge(tally[n].type) + '</span><b>' + tally[n].ds.length + ' 班</b><small>' + esc(tally[n].ds.join('、')) + '</small></div>';
@@ -144,20 +150,20 @@ var LookupUI = (function () {
     h += calendar(M, function (d) {
       return t.shifts.filter(function (s) { return s.d === d; }).map(function (s) {
         var p = ps.filter(function (x) { return x.d === d && x.code === s.code; }), m = miss.filter(function (x) { return x.d === d && x.code === s.code; })[0];
-        if (p.length) return '<div class="lk-sh"><code>' + esc(s.code) + '</code>' + p.map(function (x) { return nm(x.att, ''); }).join('') + '</div>';
-        if (m) return '<div class="lk-sh miss"><code>' + esc(s.code) + '</code>無對應主治</div>';
-        if (EDCore.isNonClinical(s.code) || EDCore.isTeaching(s.code)) return '<div class="lk-sh dim"><code>' + esc(s.code) + '</code></div>';
-        return '';
-      }).join('');
+        if (p.length) return { code: s.code, names: p.map(function (x) { return nm(x.att, ''); }) };
+        if (m) return { code: s.code, cls: 'miss', names: ['<span class="lk-nm">無對應主治</span>'] };
+        if (EDCore.isNonClinical(s.code) || EDCore.isTeaching(s.code)) return { code: s.code, cls: 'dim', names: [] };
+        return null;
+      }).filter(Boolean);
     }, ui.trFrom, ui.trTo);
     var all = ps.map(function (p) { return { p: p, miss: false }; }).concat(miss.map(function (p) { return { p: p, miss: true }; })).sort(function (x, y) { return x.p.d - y.p.d; });
     el._copy = [['日期', '星期', '班別', '時段', '主治', '同班學員']];
     var rows = all.map(function (o) {
       var p = o.p, co = o.miss ? [] : (IX.day[p.d] || []).filter(function (x) { return x.code === p.code && x.att === p.att && x.tr !== p.tr; });
       el._copy.push([p.date, p.wd, p.code, p.period, o.miss ? '（無對應主治）' : p.att, co.map(function (x) { return x.tr; }).join('、')]);
-      return [M.month + '/' + p.d, p.wd, esc(p.code), esc(p.period), o.miss ? '<span class="warn">無對應主治</span>' : esc(p.att), co.map(function (x) { return esc(x.tr) + ' ' + badge(x.type); }).join('　')];
+      return [dc(M, p.d, p.code), esc(p.period), o.miss ? '<span class="warn">無對應主治</span>' : esc(p.att), stack(co.map(function (x) { return esc(x.tr) + ' ' + badge(x.type); }))];
     });
-    h += '<div class="lk-two"><div><h3>每一班</h3>' + table(['日期', '星期', '班別', '時段', '主治', '同班學員'], rows) +
+    h += '<div class="lk-two"><div><h3>每一班</h3>' + table(['日期・班別', '時段', '主治', '同班學員'], rows) +
       (opts.copy ? '<button type="button" class="btn ghost" data-copy style="margin-top:10px">複製表格</button>' : '') + '</div><div><h3>跟過的主治</h3>' +
       (top.map(function (n) { return '<div class="lk-tl"><span><b>' + esc(n) + '</b></span><b>' + atts[n].length + ' 班</b><small>' + esc(atts[n].join('、')) + '</small></div>'; }).join('') || '<p class="muted">沒有配對到主治</p>') + '</div></div>';
     el.innerHTML = h;

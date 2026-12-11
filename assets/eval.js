@@ -5,7 +5,7 @@
   'use strict';
   var esc = ED.esc, root = document.getElementById('app'), H = ED.hashParams();
   var MODES = { '已評': '送出回饋', '互動太少': '送出：今天互動太少', 'PGY未到': '送出：PGY 今天沒跟到我' };
-  var st = null, ctx = null;
+  var st = null, ctx = null, own = null;   // own：PGY 用自己的手機掃自己的 QR code
 
   function start() {
     if (!ED.ready()) return;
@@ -56,14 +56,14 @@
   function draftKey() { return 'draft.' + (H.q || 'self') + '.' + (ctx.pgy ? ctx.pgy.name : ''); }
   function init(keep, fromCache) {
     var old = st || {};
-    st = { shiftKey: 'manual', manual: { date: ctx.today, code: '' }, attending: '', items: ctx.items, skipped: [], scores: {}, patients: '', good: '', better: '', flag: false, pdNote: '',
+    st = { shiftKey: 'manual', manual: { date: ctx.today, code: '' }, attending: '', items: ctx.items, skipped: [], scores: {}, patients: '', patientsLater: false, good: '', better: '', flag: false, pdNote: '',
       mode: '已評', pin: '', remember: !!(ctx.cfg && ctx.cfg.allowRemember), busy: false, error: '', done: null, loadingItems: false, pinMsg: '', touched: false, fromCache: fromCache, note: '' };
     if (!ctx.pgy) { draw(); return; }
     st.shiftKey = ctx.detected || (ctx.shifts[0] ? ctx.shifts[0].key : 'manual');
-    if (keep) ['attending', 'patients', 'good', 'better', 'flag', 'pdNote', 'mode'].forEach(function (k) { st[k] = old[k]; });
+    if (keep) ['attending', 'patients', 'patientsLater', 'good', 'better', 'flag', 'pdNote', 'mode'].forEach(function (k) { st[k] = old[k]; });
     var d = keep ? null : ED.store(draftKey());
     if (d && (Date.now() - d.savedAt > 12 * 3600e3)) { ED.store(draftKey(), null); d = null; }
-    if (d) { ['shiftKey', 'manual', 'attending', 'items', 'skipped', 'scores', 'patients', 'good', 'better', 'flag', 'pdNote', 'mode'].forEach(function (k) { if (d[k] !== undefined) st[k] = d[k]; }); st.restored = true; st.touched = true; st.shiftChosen = true; }
+    if (d) { ['shiftKey', 'manual', 'attending', 'items', 'skipped', 'scores', 'patients', 'patientsLater', 'good', 'better', 'flag', 'pdNote', 'mode'].forEach(function (k) { if (d[k] !== undefined) st[k] = d[k]; }); st.restored = true; st.touched = true; st.shiftChosen = true; }
     if (st.shiftKey !== 'manual' && !shift()) st.shiftKey = ctx.shifts[0] ? ctx.shifts[0].key : 'manual';
     if (ctx.mode === 'self' && ctx.who) st.attending = ctx.who.name;
     st.attending = st.attending || defaultAttending();
@@ -77,9 +77,10 @@
   }
   function signedAs(name) { return !!(ctx.who && ctx.who.name === name); }
   function asked() { return st.items.fixed.concat(st.items.pick); }
-  function patientsOk() { return /^\d{1,2}$/.test(String(st.patients)); }
+  function patientsOk() { return st.patientsLater || /^\d{1,2}$/.test(String(st.patients)); }
   function target() { var s = shift(); return s ? { date: s.date, code: s.code } : { date: st.manual.date, code: st.manual.code.trim() }; }
-  function needPw() { return st.attending && ctx.cfg.needPin && !signedAs(st.attending); }
+  function cfgPw() { return ctx.cfg.needPw !== undefined ? ctx.cfg.needPw : ctx.cfg.needPin; }
+  function needPw() { return st.attending && cfgPw() && !signedAs(st.attending); }
   function missing() {
     var m = [], t = target();
     if (!st.attending) m.push('主治');
@@ -98,7 +99,7 @@
     st.touched = true;
     if (st.done || !ctx.pgy) return;
     ED.store(draftKey(), { savedAt: Date.now(), shiftKey: st.shiftKey, manual: st.manual, attending: st.attending, items: st.items, skipped: st.skipped,
-      scores: st.scores, patients: st.patients, good: st.good, better: st.better, flag: st.flag, pdNote: st.pdNote, mode: st.mode });
+      scores: st.scores, patients: st.patients, patientsLater: st.patientsLater, good: st.good, better: st.better, flag: st.flag, pdNote: st.pdNote, mode: st.mode });
   }
 
   /* ---------- 畫面 ---------- */
@@ -116,7 +117,7 @@
         '<ol>' + it.basis.map(function (b) { return '<li>' + esc(strip(b)) + '</li>'; }).join('') + '</ol></details>';
     }
     if (it.code === 'E0' && v === 1) h += '<p class="ev-note warn">選 1 分時，建議在下方「只給計畫主持人」勾選需要關注。</p>';
-    if (swappable && st.items.alt.length) h += '<button type="button" class="ev-link" data-act="swap" data-code="' + esc(it.code) + '">今天沒觀察到，換一題' + (it.skipWhen ? '<span class="ev-opt">（' + esc(it.skipWhen) + '）</span>' : '') + '</button>';
+    if (swappable && st.items.alt.length) h += '<button type="button" class="ev-swap" data-act="swap" data-code="' + esc(it.code) + '"><i aria-hidden="true">↻</i><span>今天沒觀察到，換一題' + (it.skipWhen ? '<small>' + esc(it.skipWhen) + '</small>' : '') + '</span></button>';
     return h + '</section>';
   }
   function pgySelect() {
@@ -137,7 +138,22 @@
     return '<p class="small muted">只列出這個月班表上的 PGY。</p>' + g('和你同班過', ctx.pgys.filter(function (p) { return p.withMe; })) + g('本月其他 PGY', ctx.pgys.filter(function (p) { return !p.withMe; })) +
       (ctx.pgys.length ? '' : '<p class="empty">這個月班表上沒有 PGY。</p>');
   }
+  // PGY 本人（這支手機登入的是這位 PGY）掃自己的 QR → 先看自己的回饋與看診量
+  function ownQr() { var s = me(); return !!(H.q && s && s.title === 'PGY' && ctx && ctx.pgy && s.name === ctx.pgy.name); }
+  function ownView() {
+    own = own || { form: false, D: null, loading: false };
+    var s = me();
+    root.innerHTML = ED.header(esc(ctx.pgy.name) + ' ' + ED.badge(ctx.pgy.grade || 'PGY'), { cls: 'slim', sub: '<span>這是你自己的 QR code</span>' }) +
+      '<main class="wrap"><div class="card ownnote"><p style="margin:0 0 8px">這張 QR code 是給當班主治掃描的。你用自己登入的手機打開，所以先顯示你的回饋、判讀與看診量。</p>' +
+      '<button type="button" class="btn ghost" data-act="showform">看主治會看到的評量表</button></div><div id="own">' + (own.D ? Views.me(own.D, { noQr: true }) : '<p class="muted">讀取你的回饋…</p>') + '</div></main>';
+    if (!own.D && !own.loading) {
+      own.loading = true;
+      ED.swr(ED.cacheKey(['home', s.token, '']), function () { return ED.call('home', {}); }, function (d) { own.D = d; if (ownQr() && !own.form) ownView(); },
+        function (e) { var el = document.getElementById('own'); if (el) el.innerHTML = '<p class="warn">' + esc(e.message) + '</p>'; });
+    }
+  }
   function draw() {
+    if (ownQr() && !(own && own.form) && !st.done) { ownView(); return; }
     var focus = captureFocus();
     if (st.done) {
       root.innerHTML = head() + '<main class="wrap"><div class="ev ev-done"><div class="ev-ok" aria-hidden="true">✓</div><h2>已送出，謝謝！</h2><p class="ev-sub">' + esc(st.done.message) + '</p>' +
@@ -147,6 +163,7 @@
     }
     var h = head() + '<main class="wrap"><div class="ev">';
     if (!ctx.pgy) { root.innerHTML = h + chooser() + '</div></main>'; return; }
+    if (ownQr()) h += '<p class="ev-note">這是主治會看到的評量表。<button type="button" class="ev-link" data-act="showown">回到我的回饋</button></p>';
     var s = shift(), sched = s ? s.atts : [];
     if (st.restored) h += '<p class="ev-note ok">已帶回上次沒送出的內容。</p>';
     if (st.note) h += '<p class="ev-note warn">' + esc(st.note) + '</p>';
@@ -175,9 +192,11 @@
       h += '<div class="ev-mode"><b>' + esc(st.mode === '互動太少' ? '今天互動太少，先不評' : 'PGY 今天沒有跟到我') + '</b><br><span class="small muted">' +
         esc(st.mode === '互動太少' ? '會記錄下來，但不算完成評量。' : '這一班不列入你的應評。') + '</span><br><button type="button" class="ev-link" data-act="mode" data-v="已評">改回正常評量</button></div>';
     } else {
-      h += '<section class="ev-item"><div class="ev-q"><b>今天他看了幾個病人？</b><span class="ev-req">必填</span></div><div class="ev-ask">問 PGY 或看系統都可以，填大約的數字。</div>' +
-        '<div class="ev-num"><button type="button" data-act="pm" data-v="-1" aria-label="減一">−</button><input type="number" inputmode="numeric" min="0" max="99" data-act="patients" value="' + esc(st.patients) + '" aria-label="病人數" placeholder="0"><button type="button" data-act="pm" data-v="1" aria-label="加一">+</button></div>' +
-        '<div class="ev-quick">' + [5, 8, 10, 12, 15, 20].map(function (n) { return '<button type="button" data-act="pset" data-v="' + n + '">' + n + '</button>'; }).join('') + '</div></section>';
+      h += '<section class="ev-item' + (st.patientsLater ? ' later' : '') + '"><div class="ev-q"><b>今天他看了幾個病人？</b><span class="ev-req">必填，或之後再補</span></div><div class="ev-ask">問 PGY 或看系統都可以，填大約的數字。</div>' +
+        '<div class="ev-num"><button type="button" data-act="pm" data-v="-1" aria-label="減一"' + (st.patientsLater ? ' disabled' : '') + '>−</button><input type="number" inputmode="numeric" min="0" max="99" data-act="patients" value="' + esc(st.patients) + '" aria-label="病人數" placeholder="0"' + (st.patientsLater ? ' disabled' : '') + '><button type="button" data-act="pm" data-v="1" aria-label="加一"' + (st.patientsLater ? ' disabled' : '') + '>+</button></div>' +
+        '<div class="ev-quick">' + [5, 8, 10, 12, 15, 20].map(function (n) { return '<button type="button" data-act="pset" data-v="' + n + '"' + (st.patientsLater ? ' disabled' : '') + '>' + n + '</button>'; }).join('') + '</div>' +
+        '<button type="button" class="ev-later" data-act="plater" aria-pressed="' + st.patientsLater + '"><i aria-hidden="true">' + (st.patientsLater ? '✓' : '') + '</i>現在不知道，之後再補</button>' +
+        (st.patientsLater ? '<p class="ev-note">送出後到首頁「病人數待補」補上（沒有時間限制）。</p>' : '') + '</section>';
       if (ctx.last) h += '<div class="ev-last"><span>上次給他的建議（' + esc(ED.md(ctx.last.date)) + ' ' + esc(ctx.last.att) + '）</span>' + esc(ctx.last.text) + '</div>';
       if (st.loadingItems) h += '<p class="ev-sub">題目載入中…</p>';
       else { st.items.fixed.forEach(function (it) { h += itemHtml(it, false); }); st.items.pick.forEach(function (it) { h += itemHtml(it, true); }); }
@@ -191,7 +210,7 @@
       '<textarea data-act="pd" rows="2" maxlength="1000" placeholder="想私下讓計畫主持人知道的事">' + esc(st.pdNote) + '</textarea></details>';
     if (st.attending && ctx.mode !== 'self') {
       if (signedAs(st.attending)) h += '<p class="ev-note ok">這支手機已登入 ' + esc(st.attending) + '，不用輸入密碼。</p>';
-      else if (ctx.cfg.needPin) {
+      else if (cfgPw()) {
         h += '<section class="ev-item"><div class="ev-q"><b>' + esc(st.attending) + ' 的密碼</b><span class="ev-opt">預設是分機號碼</span></div>';
         h += '<input class="ev-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" data-act="pin" value="' + esc(st.pin) + '" aria-label="密碼">';
         if (ctx.cfg.allowRemember) h += '<label class="ev-check"><input type="checkbox" data-act="remember"' + (st.remember ? ' checked' : '') + '>這是我的手機，記住我（下次免密碼）</label>';
@@ -199,6 +218,7 @@
       }
     }
     if (st.mode === '已評') h += '<details class="ev-pdsec"><summary>今天沒辦法評？</summary><div class="ev-alts"><button type="button" data-act="mode" data-v="互動太少" aria-pressed="false">互動太少，先不評</button><button type="button" data-act="mode" data-v="PGY未到" aria-pressed="false">PGY 沒跟到我</button></div></details>';
+    if (ctx.mode === 'qr' && !ctx.who && !ownQr()) h += '<p class="ev-self small">我是 ' + esc(ctx.pgy.name) + '？<a href="' + esc(ED.base()) + '">登入看自己的回饋與看診量</a></p>';
     var miss = missing();
     h += '<div class="ev-bar"><button type="button" class="ev-send" data-act="send"' + (!miss.length && !st.busy ? '' : ' disabled') + '>' + (st.busy ? '送出中…' : MODES[st.mode]) + '</button>';
     h += '<p class="ev-hint">' + hint(miss) + '</p>' + (st.error ? '<p class="ev-err" role="alert">' + esc(st.error) + '</p>' : '');
@@ -225,9 +245,9 @@
   function monthPanel() {
     var M = ctx.month, el = document.createElement('div'); el.className = 'sheet'; el.setAttribute('role', 'dialog');
     el.innerHTML = '<div class="sheet-in"><div class="sheet-h"><b>' + esc(ctx.pgy.name) + '・' + esc(ED.monthLabel(M.month)) + '的班與主治</b><button type="button" class="btn ghost" data-close>關閉</button></div>' +
-      (M.shifts.length ? '<div class="list">' + M.shifts.map(function (s) {
-        return '<div class="li' + (s.date === ctx.today ? ' today' : '') + '"><div class="t">' + esc(ED.md(s.date)) + '（' + esc(s.wd) + '）<code style="margin-left:6px">' + esc(s.code) + '</code> <span class="small muted">' + esc(s.period) + '</span></div>' +
-          '<div class="m">' + (s.atts.length ? '主治：' + s.atts.map(esc).join('、') : '<span class="warn">班表上找不到同代號主治</span>') + '</div></div>';
+      (M.shifts.length ? '<div class="sched">' + M.shifts.map(function (s) {
+        return '<div class="sd' + (s.date === ctx.today ? ' today' : '') + '"><div class="sd-d">' + Views.dateCode(s.date, s.wd, s.code, '<span class="muted small">' + esc(s.period) + '</span>') + '</div>' +
+          '<div class="sd-p">' + (s.atts.length ? s.atts.map(function (a) { return '<span class="pn">' + esc(a) + '</span>'; }).join('') : '<span class="warn">班表上找不到同代號主治</span>') + '</div></div>';
       }).join('') + '</div>' : '<p class="empty">這個月班表上沒有班。</p>') + '</div>';
     el.onclick = function (e) { if (e.target === el || e.target.hasAttribute('data-close')) el.remove(); };
     document.body.appendChild(el);
@@ -265,13 +285,16 @@
     } else if (act === 'pm' || act === 'pset') {
       var n = act === 'pset' ? +t.getAttribute('data-v') : Math.max(0, Math.min(99, (parseInt(st.patients, 10) || 0) + +t.getAttribute('data-v')));
       st.patients = String(n); var inp = root.querySelector('[data-act=patients]'); if (inp) inp.value = st.patients; saveDraft(); refreshBar();
-    } else if (act === 'mode') { st.mode = t.getAttribute('data-v'); st.error = ''; saveDraft(); draw(); window.scrollTo(0, 0); }
+    } else if (act === 'plater') { st.patientsLater = !st.patientsLater; if (st.patientsLater) st.patients = ''; saveDraft(); draw(); }
+    else if (act === 'mode') { st.mode = t.getAttribute('data-v'); st.error = ''; saveDraft(); draw(); window.scrollTo(0, 0); }
     else if (act === 'forgot') {
       st.pinMsg = '處理中…'; draw();
       ED.call('forgotPw', { name: st.attending }).then(function (r) { st.pinMsg = r.message; draw(); }, function (er) { st.pinMsg = er.message; draw(); });
     } else if (act === 'send') send();
     else if (act === 'edit') { st.done = null; st.error = ''; draw(); }
     else if (act === 'monthpanel') monthPanel();
+    else if (act === 'showform') { own.form = true; draw(); window.scrollTo(0, 0); }
+    else if (act === 'showown') { own = own || { form: false, D: null }; own.form = false; draw(); window.scrollTo(0, 0); }
     else if (act === 'pickpgy') { var name = t.getAttribute('data-v'); ED.store(draftKey(), null); fetchCtx(name, true, false); }
   });
   root.addEventListener('change', function (e) {
@@ -303,10 +326,10 @@
     if (missing().length || st.busy) return;
     var t = target(), signed = signedAs(st.attending);
     var payload = { pgy: ctx.pgy.name, date: t.date, code: t.code, attending: st.attending, status: st.mode, via: H.v === 'att' ? 'att' : 'qr',
-      flag: st.flag, pdNote: st.pdNote.trim(), pin: signed ? '' : st.pin, remember: !signed && st.remember };
+      flag: st.flag, pdNote: st.pdNote.trim(), pw: signed ? '' : st.pin, remember: !signed && st.remember };
     if (st.mode === '已評') {
       payload.asked = asked().map(function (it) { return it.code; });
-      payload.scores = st.scores; payload.patients = parseInt(st.patients, 10);
+      payload.scores = st.scores; payload.patients = st.patientsLater ? '' : parseInt(st.patients, 10); payload.patientsLater = !!st.patientsLater;
       payload.good = st.good.trim(); payload.better = st.better.trim();
       payload.skipped = st.skipped.filter(function (c) { return payload.asked.indexOf(c) < 0; });
     }
@@ -323,5 +346,6 @@
       draw();
     });
   }
+  Views.bindQr(root, function () { return own && own.D; });
   start();
 })();

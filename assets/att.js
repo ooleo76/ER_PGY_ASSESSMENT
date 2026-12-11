@@ -12,7 +12,7 @@
   function draw(cached) {
     var s = ED.sess(), signed = s && s.name === D.me.name;
     var h = ED.header(esc(D.me.name) + ' 醫師', { sub: ED.monthSelect(D.months, D.month) + (cached ? '<span class="upd">更新中…</span>' : '') }) + '<main class="wrap wide">';
-    h += Views.att(D, { selfLink: signed });
+    h += Views.att(D, { selfLink: signed, canFill: signed });
     h += '<h3>這支手機</h3><div class="card small">' + (signed ? '這支手機已登入，送出評量不用輸入密碼。<a class="ev-link" href="' + esc(ED.base()) + '">到首頁</a>' :
       (D.cfg.allowRemember ? '<p style="margin:0 0 8px">在這支手機登入後，掃 PGY 的 QR code 會自動選你的名字，送出不用密碼。公用電腦請不要按。</p><button type="button" class="btn" data-act="bind">在這支手機登入</button>' : '')) + '</div>';
     root.innerHTML = h + '<p class="foot">網頁 ' + ED.VERSION + '</p></main>';
@@ -23,5 +23,6 @@
     ED.call('bind', { t: H.t, s: '' }).then(function (r) { ED.setSess(r, true); draw(false); ED.toast('已在這支手機登入'); }, function (er) { t.disabled = false; ED.toast(er.message); });
   });
   root.addEventListener('change', function (e) { if (e.target.getAttribute('data-act') === 'month') { month = e.target.value; D = null; start(); } });
+  Views.bindFill(root, function () { start(); });
   start();
 })();

@@ -18,7 +18,7 @@
       h += '<form id="f" class="card login" autocomplete="on"><h2>登入</h2>' +
         '<label class="fld"><span>人事號</span><input name="id" autocomplete="username" autocapitalize="characters" spellcheck="false" required></label>' +
         '<label class="fld"><span>密碼</span><input name="pw" type="password" inputmode="numeric" autocomplete="current-password" required></label>' +
-        '<p class="small muted" style="margin:2px 0 0">預設密碼是你的分機號碼；PGY 的初始密碼在「帳號資訊」信裡，或洽計畫主持人。</p>' +
+        '<p class="small muted" style="margin:2px 0 0">預設密碼是你的分機號碼（主治、PGY 都一樣）。</p>' +
         '<label class="ev-check"><input type="checkbox" name="remember" checked>記住我（公用電腦請不要勾）</label>' +
         '<button class="btn wide" type="submit">登入</button><p class="err" role="alert">' + esc(msg || '') + '</p>' +
         '<div class="row between"><button type="button" class="ev-link" data-act="forgot">忘記密碼</button><button type="button" class="ev-link" data-act="change">更改密碼</button></div></form>';
@@ -87,7 +87,7 @@
     var title = esc(D.me.name) + (isAtt ? ' 醫師' : ' ' + ED.badge(D.me.grade || D.me.title));
     var h = ED.header(title, { right: right, sub: ED.monthSelect(D.months, D.month) + (cached ? '<span class="upd">更新中…</span>' : '') }) + '<main class="wrap' + (isAtt ? ' wide' : '') + '">';
     if (showPw || D.me.pwDefault && !ED.store('pwLater', undefined, true)) h += pwCard();
-    h += isAtt ? Views.att(D, { selfLink: true }) : Views.me(D);
+    h += isAtt ? Views.att(D, { selfLink: true, canFill: true }) : Views.me(D);
     h += '<p class="foot">網頁 ' + ED.VERSION + (ED.server.v ? '・後台 ' + esc(ED.server.v) : '') + '</p></main>';
     root.innerHTML = h;
     var f = root.querySelector('#pwf');
@@ -116,5 +116,6 @@
   });
   root.addEventListener('change', function (e) { if (e.target.getAttribute('data-act') === 'month') { month = e.target.value; D = null; loadHome(); } });
   Views.bindQr(root, function () { return D; });
+  Views.bindFill(root, function () { loadHome(); });
   start();
 })();
