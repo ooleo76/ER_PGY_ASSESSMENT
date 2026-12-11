@@ -5,7 +5,7 @@
   'use strict';
   var esc = ED.esc, root = document.getElementById('app'), H = ED.hashParams();
   var MODES = { '已評': '送出回饋', '互動太少': '送出：今天互動太少', 'PGY未到': '送出：PGY 今天沒跟到我' };
-  var st = null, ctx = null, own = null;   // own：PGY 用自己的手機掃自己的 QR code
+  var st = null, ctx = null;
 
   function start() {
     if (!ED.ready()) return;
@@ -57,7 +57,7 @@
   function init(keep, fromCache) {
     var old = st || {};
     st = { shiftKey: 'manual', manual: { date: ctx.today, code: '' }, attending: '', items: ctx.items, skipped: [], scores: {}, patients: '', patientsLater: false, good: '', better: '', flag: false, pdNote: '',
-      mode: '已評', pin: '', remember: !!(ctx.cfg && ctx.cfg.allowRemember), busy: false, error: '', done: null, loadingItems: false, pinMsg: '', touched: false, fromCache: fromCache, note: '' };
+      mode: '已評', pin: '', remember: false, busy: false, error: '', done: null, loadingItems: false, pinMsg: '', touched: false, fromCache: fromCache, note: '' };
     if (!ctx.pgy) { draw(); return; }
     st.shiftKey = ctx.detected || (ctx.shifts[0] ? ctx.shifts[0].key : 'manual');
     if (keep) ['attending', 'patients', 'patientsLater', 'good', 'better', 'flag', 'pdNote', 'mode'].forEach(function (k) { st[k] = old[k]; });
@@ -128,7 +128,9 @@
     }).join('') + '</select>';
   }
   function head() {
-    var right = ctx.pgy && ctx.month ? '<div class="tr"><button type="button" class="hb" data-act="monthpanel">本月主治</button></div>' : '';
+    // 右上角：本月主治；PGY 的「個人首頁登入」（這支手機已登入這位 PGY 時直接進首頁）
+    var right = '<div class="tr">' + (ctx.pgy && ctx.month ? '<button type="button" class="hb" data-act="monthpanel">本月主治</button>' : '') +
+      (ctx.mode === 'qr' ? '<a class="hb" href="' + esc(ED.base()) + '">' + (ownPhone() ? '我的首頁' : '個人首頁登入') + '</a>' : '') + '</div>';
     var title = ctx.pgy ? '<span class="pgy-sel">' + pgySelect() + '</span>' : '選擇 PGY';
     var sub = ctx.pgy ? '<span>' + (ctx.mode === 'self' ? '自己選的 PGY・可以改' : '不是這位 PGY？點名字可以改') + '</span>' : '';
     return ED.header(title, { cls: 'slim', right: right, sub: (st.fromCache ? '<span class="upd">顯示上次的資料，更新中…</span>' : '') + sub, extra: '<p class="unit">' + esc(ctx.unit) + '・PGY 教學回饋</p>' });
@@ -138,22 +140,10 @@
     return '<p class="small muted">只列出這個月班表上的 PGY。</p>' + g('和你同班過', ctx.pgys.filter(function (p) { return p.withMe; })) + g('本月其他 PGY', ctx.pgys.filter(function (p) { return !p.withMe; })) +
       (ctx.pgys.length ? '' : '<p class="empty">這個月班表上沒有 PGY。</p>');
   }
-  // PGY 本人（這支手機登入的是這位 PGY）掃自己的 QR → 先看自己的回饋與看診量
-  function ownQr() { var s = me(); return !!(H.q && s && s.title === 'PGY' && ctx && ctx.pgy && s.name === ctx.pgy.name); }
-  function ownView() {
-    own = own || { form: false, D: null, loading: false };
-    var s = me();
-    root.innerHTML = ED.header(esc(ctx.pgy.name) + ' ' + ED.badge(ctx.pgy.grade || 'PGY'), { cls: 'slim', sub: '<span>這是你自己的 QR code</span>' }) +
-      '<main class="wrap"><div class="card ownnote"><p style="margin:0 0 8px">這張 QR code 是給當班主治掃描的。你用自己登入的手機打開，所以先顯示你的回饋、判讀與看診量。</p>' +
-      '<button type="button" class="btn ghost" data-act="showform">看主治會看到的評量表</button></div><div id="own">' + (own.D ? Views.me(own.D, { noQr: true }) : '<p class="muted">讀取你的回饋…</p>') + '</div></main>';
-    if (!own.D && !own.loading) {
-      own.loading = true;
-      ED.swr(ED.cacheKey(['home', s.token, '']), function () { return ED.call('home', {}); }, function (d) { own.D = d; if (ownQr() && !own.form) ownView(); },
-        function (e) { var el = document.getElementById('own'); if (el) el.innerHTML = '<p class="warn">' + esc(e.message) + '</p>'; });
-    }
-  }
+  // 這支手機登入的是 PGY（常見：PGY 用自己的手機掃自己的 QR，再交給主治填）→ 不提供「記住我」，以免 PGY 的手機記住主治
+  function pgyPhone() { var s = me(); return !!(s && s.title === 'PGY'); }
+  function ownPhone() { var s = me(); return !!(s && s.title === 'PGY' && ctx && ctx.pgy && s.name === ctx.pgy.name); }
   function draw() {
-    if (ownQr() && !(own && own.form) && !st.done) { ownView(); return; }
     var focus = captureFocus();
     if (st.done) {
       root.innerHTML = head() + '<main class="wrap"><div class="ev ev-done"><div class="ev-ok" aria-hidden="true">✓</div><h2>已送出，謝謝！</h2><p class="ev-sub">' + esc(st.done.message) + '</p>' +
@@ -163,7 +153,6 @@
     }
     var h = head() + '<main class="wrap"><div class="ev">';
     if (!ctx.pgy) { root.innerHTML = h + chooser() + '</div></main>'; return; }
-    if (ownQr()) h += '<p class="ev-note">這是主治會看到的評量表。<button type="button" class="ev-link" data-act="showown">回到我的回饋</button></p>';
     var s = shift(), sched = s ? s.atts : [];
     if (st.restored) h += '<p class="ev-note ok">已帶回上次沒送出的內容。</p>';
     if (st.note) h += '<p class="ev-note warn">' + esc(st.note) + '</p>';
@@ -213,12 +202,11 @@
       else if (cfgPw()) {
         h += '<section class="ev-item"><div class="ev-q"><b>' + esc(st.attending) + ' 的密碼</b><span class="ev-opt">預設是分機號碼</span></div>';
         h += '<input class="ev-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" data-act="pin" value="' + esc(st.pin) + '" aria-label="密碼">';
-        if (ctx.cfg.allowRemember) h += '<label class="ev-check"><input type="checkbox" data-act="remember"' + (st.remember ? ' checked' : '') + '>這是我的手機，記住我（下次免密碼）</label>';
+        if (ctx.cfg.allowRemember && !pgyPhone()) h += '<label class="ev-check"><input type="checkbox" data-act="remember"' + (st.remember ? ' checked' : '') + '>這是我（主治）自己的手機，記住我（下次免密碼）</label>';
         h += '<button type="button" class="ev-link" data-act="forgot">忘記密碼？寄重設連結到我的 Email</button>' + (st.pinMsg ? '<p class="ev-note">' + esc(st.pinMsg) + '</p>' : '') + '</section>';
       }
     }
     if (st.mode === '已評') h += '<details class="ev-pdsec"><summary>今天沒辦法評？</summary><div class="ev-alts"><button type="button" data-act="mode" data-v="互動太少" aria-pressed="false">互動太少，先不評</button><button type="button" data-act="mode" data-v="PGY未到" aria-pressed="false">PGY 沒跟到我</button></div></details>';
-    if (ctx.mode === 'qr' && !ctx.who && !ownQr()) h += '<p class="ev-self small">我是 ' + esc(ctx.pgy.name) + '？<a href="' + esc(ED.base()) + '">登入看自己的回饋與看診量</a></p>';
     var miss = missing();
     h += '<div class="ev-bar"><button type="button" class="ev-send" data-act="send"' + (!miss.length && !st.busy ? '' : ' disabled') + '>' + (st.busy ? '送出中…' : MODES[st.mode]) + '</button>';
     h += '<p class="ev-hint">' + hint(miss) + '</p>' + (st.error ? '<p class="ev-err" role="alert">' + esc(st.error) + '</p>' : '');
@@ -293,8 +281,6 @@
     } else if (act === 'send') send();
     else if (act === 'edit') { st.done = null; st.error = ''; draw(); }
     else if (act === 'monthpanel') monthPanel();
-    else if (act === 'showform') { own.form = true; draw(); window.scrollTo(0, 0); }
-    else if (act === 'showown') { own = own || { form: false, D: null }; own.form = false; draw(); window.scrollTo(0, 0); }
     else if (act === 'pickpgy') { var name = t.getAttribute('data-v'); ED.store(draftKey(), null); fetchCtx(name, true, false); }
   });
   root.addEventListener('change', function (e) {
@@ -346,6 +332,5 @@
       draw();
     });
   }
-  Views.bindQr(root, function () { return own && own.D; });
   start();
 })();

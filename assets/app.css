@@ -366,15 +366,15 @@ table.prog .last{border-right:2px solid var(--rule);padding-right:10px}
 .pc{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 3px;border-radius:7px;font-size:12.5px;font-weight:700;border:0;line-height:1;font-family:inherit;margin:1px 0}
 button.pc{cursor:pointer}button.pc:hover{outline:2px solid var(--ink);outline-offset:1px}
 .p-done{background:var(--teal);color:var(--teal-ink)}
-.p-late{background:var(--wash);color:var(--teal-deep);box-shadow:inset 0 0 0 1.5px var(--teal)}
-.p-fill{background:var(--amber);color:#fff}
+.p-late{background:var(--amber);color:#fff}
+.p-fill{background:var(--wash);color:var(--teal-deep);box-shadow:inset 0 0 0 1.5px var(--teal);border:0}
 .p-miss{background:var(--brick);color:#fff}
 .p-wait{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1.5px var(--muted)}
 .p-na{background:var(--card);color:var(--muted);font-weight:400}
 .p-soon{background:transparent;box-shadow:inset 0 0 0 1px var(--rule)}
 .p-none{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--muted);border-style:dashed}
 .todo p{margin:6px 0;line-height:1.6}
-.p-miss-t{color:var(--brick)}.p-fill-t{color:var(--amber)}
+.p-miss-t{color:var(--brick)}.p-fill-t{color:var(--teal-deep)}
 tr.dim td,tr.dim .nm{color:var(--muted)}
 /* 配對查詢：日期旁邊是班別、名字一個一列 */
 .lk-top{display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin-bottom:2px}
@@ -387,3 +387,73 @@ tr.dim td,tr.dim .nm{color:var(--muted)}
 .cv .goal{stroke:var(--amber)}
 @media(max-width:600px){.lk-cell .lk-nm{display:inline-block;margin-right:2px}.lk-top code{font-size:9.5px;padding:1px 2px}}
 @media print{.vwarn{display:none}}
+
+/* ---------- v3.3 ---------- */
+/* 逾時完成（下班超過評量期限才送出）：一樣算完成，用橘色區分 */
+.p-late-t{color:var(--amber)}
+.sum .late{background:var(--card);box-shadow:inset 3px 0 0 var(--amber)}.sum .late b{color:var(--amber)}
+.fb.late{box-shadow:inset 3px 0 0 var(--amber)}
+.p-ex{background:transparent;color:var(--muted);font-weight:600;box-shadow:inset 0 0 0 1px var(--rule)}
+.pc.adj{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .p-late,:root:not([data-theme=light]) .st-late{color:#1A1206}}
+:root[data-theme=dark] .p-late,:root[data-theme=dark] .st-late{color:#1A1206}
+/* 頁首：月份按鈕、連結樣式的頁首按鈕 */
+.mchips{display:inline-flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.mchip{min-height:34px;padding:3px 12px;border-radius:999px;border:1px solid #4E6B64;background:transparent;color:#CFE3DD;font-size:14px;cursor:pointer;font-family:inherit}
+.mchip[aria-pressed=true]{background:#CFE3DD;color:#1F2D2A;border-color:#CFE3DD;font-weight:700}
+a.hb{display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+/* 班表：列表／月曆切換 */
+.sch-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:22px 0 6px}
+.sch-h h3{margin:0;flex:1 1 auto}
+.sch-h .chip{min-height:34px}
+.metabs{margin:14px 0 4px}.metabs .chip{min-height:42px;font-size:15px;padding:6px 16px}
+/* 個人月曆 */
+.pcal{margin-top:6px}
+.pc-h,.pc-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.pc-h span{font-size:12.5px;color:var(--muted);text-align:center;padding:3px 0}
+.pc-c{min-height:84px;border-radius:10px;background:var(--card);padding:5px 6px 7px;font-size:13.5px;line-height:1.35;overflow:hidden;min-width:0}
+.pc-c.empty{background:transparent}.pc-c.we{background:var(--wash)}.pc-c.off .pc-d{color:var(--muted);font-weight:400}
+.pc-c.today{box-shadow:inset 0 0 0 2px var(--teal)}
+.pc-top{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin-bottom:3px}
+.pc-d{font-size:14px;margin-right:2px}
+.pc-top code{font-weight:700;font-size:12px;line-height:1;background:var(--bg);border:1px solid var(--rule);border-radius:5px;padding:2px 4px;white-space:nowrap}
+.pc-top code.dim{border-style:dashed;color:var(--muted);font-weight:500}
+.pc-sh{margin-top:2px}
+.pc-k{display:block;color:var(--muted);font-size:11px}
+.pc-n{display:block;padding:1px 0 1px 7px;margin:1px 0;border-left:3px solid transparent;color:var(--ink);text-decoration:none;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a.pc-n:hover{background:var(--wash)}
+.pc-n small{margin-left:3px;font-weight:400;font-size:.8em;color:var(--muted)}
+.pc-n i{font-style:normal;margin-left:3px;font-size:.85em}
+.pc-n.s-done{border-color:var(--teal)}.pc-n.s-done i{color:var(--teal)}
+.pc-n.s-late{border-color:var(--amber)}.pc-n.s-late i{color:var(--amber)}
+.pc-n.s-wait{border-color:var(--teal);border-left-style:dotted}
+.pc-n.s-miss{border-color:var(--brick)}.pc-n.s-miss i{color:var(--brick)}
+.pc-n.s-na,.pc-n.s-oth{color:var(--muted);font-weight:400}.pc-n.s-na{border-color:var(--rule)}
+.pc-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 0;color:var(--muted)}
+.pc-legend span{display:inline-flex;align-items:center;gap:5px}
+.pc-sw{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--rule)}
+.pc-sw.s-done{background:var(--teal)}.pc-sw.s-late{background:var(--amber)}.pc-sw.s-wait{background:transparent;box-shadow:inset 0 0 0 2px var(--teal)}.pc-sw.s-miss{background:var(--brick)}
+@media(max-width:600px){
+  .pc-h,.pc-g{gap:2px}
+  .pc-c{min-height:60px;padding:3px 2px 4px;font-size:11px;border-radius:7px}
+  .pc-d{font-size:12px}.pc-top{gap:1px}.pc-top code{font-size:9.5px;padding:1px 2px}
+  .pc-n{padding-left:3px;border-left-width:2px;letter-spacing:-.02em}.pc-n small,.pc-n i{display:none}
+}
+/* 存成圖片：預覽 */
+.imgprev{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px}
+.ip-in{background:var(--bg);border-radius:16px;padding:14px;max-width:760px;width:100%;max-height:94vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.ip-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.ip-in img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--rule);background:#fff}
+/* 月底清單 */
+.endinfo p{line-height:1.6}
+.endtb input,.endtb select{min-height:36px}
+.endtb input.filled{box-shadow:0 0 0 2px var(--teal)}
+.pmchips{margin:0 0 6px}.pmchips small{color:inherit;opacity:.75;margin-left:2px}
+/* 配對查詢（管理頁）的月曆：字大一點 */
+.lk-cell{font-size:14px;min-height:104px;padding:6px 7px 8px}
+.lk-dn{font-size:15px}
+.lk-top code,.lk-sh code{font-size:13px;padding:2px 5px}
+.lk-c{font-size:12px}
+.lk-ch span{font-size:13.5px}
+@media(max-width:600px){.lk-cell{font-size:11px;min-height:60px;padding:3px}.lk-dn{font-size:12px}.lk-top code,.lk-sh code{font-size:9.5px;padding:1px 2px}}
+@media print{.sch-h .btn,.sch-h .chips,.metabs,.mchips{display:none}}

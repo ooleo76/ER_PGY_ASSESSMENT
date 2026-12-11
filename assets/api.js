@@ -1,7 +1,7 @@
 /* ED — 每一頁共用：呼叫後台、登入狀態、本機記憶（先顯示上次的資料再更新）、版本標示 */
 var ED = (function () {
   'use strict';
-  var VERSION = 'v3.2.0';
+  var VERSION = 'v3.3.0';
   var C = window.CONFIG || {}, PREFIX = 'edfb3.';
   var server = { v: '' };
 
@@ -35,8 +35,18 @@ var ED = (function () {
   var TCLS = { '急診住院醫師': 't-r', '外訓住院醫師': 't-xr', 'PGY': 't-p2', 'PGY1': 't-p1', 'PGY2': 't-p2', 'UGY': 't-u', '牙科Intern': 't-d', '主治': 't-a',
     '急診R': 't-r', '外訓R': 't-xr', '牙科intern': 't-d' };
   function badge(t) { return t ? '<span class="bd ' + (TCLS[t] || 't-r') + '">' + esc(t) + '</span>' : ''; }
-  var ST = { '已評': 'st-done', '逾期': 'st-late', '待評': 'st-wait', '未評': 'st-miss', '互動太少': 'st-low', 'PGY未到': 'st-na', '由他人評': 'st-other', '未開始': 'st-soon' };
-  function status(s, extra) { return '<span class="st ' + (ST[s] || 'st-other') + '">' + esc(s === 'PGY未到' ? 'PGY 未到' : s) + (extra ? ' ' + esc(extra) : '') + '</span>'; }
+  // 狀態標籤：「逾期」＝下班超過評量期限才送出，一樣算完成，只用顏色區分（顯示成「逾時完成」）
+  var ST = { '已評': 'st-done', '逾期': 'st-late', '待評': 'st-wait', '未評': 'st-miss', '互動太少': 'st-low', 'PGY未到': 'st-na', '由他人評': 'st-other', '未開始': 'st-soon', '不列入': 'st-na' };
+  var STL = { 'PGY未到': 'PGY 未到', '逾期': '逾時完成' };
+  function statusLabel(s) { return STL[s] || s; }
+  function status(s, extra) { return '<span class="st ' + (ST[s] || 'st-other') + '">' + esc(statusLabel(s)) + (extra ? ' ' + esc(extra) : '') + '</span>'; }
+  // 個人頁的月份：一排按鈕（舊→新），比下拉選單好找
+  function monthChips(months, cur) {
+    if (!months || months.length < 2) return '<span>' + esc(monthLabel(cur)) + '</span>';
+    return '<span class="mchips" role="group" aria-label="月份">' + months.slice().sort().map(function (m) {
+      return '<button type="button" class="mchip" data-act="month" data-v="' + m + '" aria-pressed="' + (m === cur) + '" title="' + esc(monthLabel(m)) + '">' + (+m.slice(5, 7)) + ' 月</button>';
+    }).join('') + '</span>';
+  }
   function base() { return location.href.replace(/#.*$/, '').replace(/[?].*$/, '').replace(/[^/]*$/, '').replace(/\/(e|me|att|lookup|admin)\/$/, '/'); }
   // 標題置中＋左上角版本號
   function header(title, o) {
@@ -131,6 +141,6 @@ var ED = (function () {
     return '<select data-act="month" aria-label="月份">' + months.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + monthLabel(m) + '</option>'; }).join('') + '</select>';
   }
   return { VERSION: VERSION, versionWarn: versionWarn, oldBackend: oldBackend, C: C, server: server, store: store, esc: esc, hash: hash, toast: toast, md: md, monthLabel: monthLabel, hash2: hashParams, hashParams: hashParams, qrSvg: qrSvg,
-    badge: badge, status: status, base: base, header: header, sess: sess, setSess: setSess, clearSess: clearSess, ready: ready, post: post, call: call,
+    badge: badge, status: status, statusLabel: statusLabel, monthChips: monthChips, base: base, header: header, sess: sess, setSess: setSess, clearSess: clearSess, ready: ready, post: post, call: call,
     cacheKey: cacheKey, clearCache: clearCache, putCache: putCache, swr: swr, fail: fail, loading: loading, monthSelect: monthSelect };
 })();

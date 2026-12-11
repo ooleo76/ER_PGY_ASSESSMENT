@@ -1,0 +1,121 @@
+/* Charts — PGY 分析的判讀與圖（管理頁「PGY 分析」、PGY 自己的「個人評估歷程」共用）
+ * 手刻 SVG；顏色只用來輔助，每個點都有文字或數字。窄螢幕（手機）自動改成直式版面，字不會縮到看不清楚。
+ * 「需要關注」、給主持人的話、評分者提醒只在管理頁顯示（opts.admin）；後台也不會把這些資料傳給 PGY。 */
+var Charts = (function () {
+  'use strict';
+  var esc = ED.esc;
+  var LV = { '需要加強': { c: 'lv-need', g: '▼' }, '表現不錯': { c: 'lv-good', g: '▲' }, '符合預期': { c: 'lv-ok', g: '' }, '資料不足': { c: 'lv-thin', g: '' } };
+  function narrow() { return (window.innerWidth || 1000) < 640; }
+  function svgText(x, y, t, a, cls) { return '<text x="' + x + '" y="' + y + '"' + (a ? ' text-anchor="' + a + '"' : '') + (cls ? ' class="' + cls + '"' : '') + '>' + esc(t) + '</text>'; }
+  function svgOpen(W, H, label) { return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" class="cv" role="img" aria-label="' + esc(label) + '">'; }
+
+  // 必問題（下一班的監督程度）依時間
+  function e0(series) {
+    if (!series.length) return '<p class="empty">還沒有評量。</p>';
+    var nw = narrow(), W = nw ? 360 : 520, Hh = 230, L = 30, Rm = nw ? 74 : 112, T = 14, B = 34, n = series.length;
+    var x = function (i) { return L + (n === 1 ? (W - L - Rm) / 2 : i * (W - L - Rm) / (n - 1)); }, y = function (v) { return T + (5 - v) * (Hh - T - B) / 4; };
+    var s = svgOpen(W, Hh, '必問題分數依時間');
+    for (var v = 1; v <= 5; v++) s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="grid"/>' + svgText(L - 8, y(v) + 4, v, 'end', 'ax');
+    [[3, nw ? 'PGY 常態' : 'PGY 常態 3'], [4, nw ? '離開前目標' : '離開急診前目標 4']].forEach(function (r) { s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + y(r[0]) + '" y2="' + y(r[0]) + '" class="ref"/>' + svgText(W - Rm + 6, y(r[0]) + 4, r[1], 'start', 'refl'); });
+    s += '<polyline class="ln" points="' + series.map(function (p, i) { return x(i) + ',' + y(p.s); }).join(' ') + '"/>';
+    var every = nw ? Math.ceil(n / 6) : (n <= 12 ? 1 : Math.ceil(n / 12));
+    series.forEach(function (p, i) {
+      s += '<g class="pt" tabindex="0" data-tip="' + esc(ED.md(p.date) + ' ' + p.code + (p.att ? '・' + p.att : '') + '：' + p.s + ' 分') + '"><circle cx="' + x(i) + '" cy="' + y(p.s) + '" r="12" class="hit"/><circle cx="' + x(i) + '" cy="' + y(p.s) + '" r="5" class="dot"/></g>';
+      if (i % every === 0 || i === n - 1) s += svgText(x(i), Hh - 12, ED.md(p.date), 'middle', 'ax');
+    });
+    var last = series[n - 1]; s += svgText(x(n - 1), y(last.s) - 10, last.s, 'middle', 'val');
+    return s + '</svg>';
+  }
+  // 各題：點＝平均，橫線＝最低到最高
+  function items(list) {
+    if (!list.length) return '<p class="empty">還沒有評量。</p>';
+    var nw = narrow();
+    if (nw) {   // 手機：題目一行、刻度一行
+      var W = 360, rowH = 50, L = 14, Rm = 14, T = 16, Hh = T + list.length * rowH + 4, x = function (v) { return L + (v - 1) * (W - L - Rm) / 4; };
+      var s = svgOpen(W, Hh, '各題平均與範圍');
+      for (var v = 1; v <= 5; v++) s += svgText(x(v), T - 4, v, 'middle', 'ax');
+      list.forEach(function (it, i) {
+        var y0 = T + i * rowH, cy = y0 + 33, lv = LV[it.level] || LV['資料不足'];
+        s += svgText(L - 4, y0 + 15, it.code + ' ' + (it.title.length > 13 ? it.title.slice(0, 13) + '…' : it.title), 'start', 'lab');
+        s += svgText(W - Rm + 4, y0 + 15, it.n ? it.n + ' 筆・' + it.level + (lv.g ? ' ' + lv.g : '') : '還沒評', 'end', 'lab' + (it.n ? '' : ' mu'));
+        s += '<line x1="' + x(1) + '" x2="' + x(5) + '" y1="' + cy + '" y2="' + cy + '" class="grid"/>';
+        for (var k = 1; k <= 5; k++) s += '<line x1="' + x(k) + '" x2="' + x(k) + '" y1="' + (cy - 4) + '" y2="' + (cy + 4) + '" class="grid"/>';
+        if (it.n) s += '<g class="pt ' + lv.c + '" tabindex="0" data-tip="' + esc(it.code + ' ' + it.title + '：平均 ' + it.mean + '，' + it.min + '–' + it.max + '，' + it.n + ' 筆，' + it.level) + '">' +
+          (it.max > it.min ? '<line x1="' + x(it.min) + '" x2="' + x(it.max) + '" y1="' + cy + '" y2="' + cy + '" class="rng"/>' : '') +
+          '<rect x="0" y="' + y0 + '" width="' + W + '" height="' + rowH + '" class="hit"/><circle cx="' + x(it.mean) + '" cy="' + cy + '" r="6" class="dot"/></g>';
+      });
+      return s + '</svg>';
+    }
+    var W2 = 1000, rowH2 = 30, L2 = 230, Rm2 = 170, T2 = 24, H2 = T2 + list.length * rowH2 + 8;
+    var x2 = function (v) { return L2 + (v - 1) * (W2 - L2 - Rm2) / 4; };
+    var s2 = svgOpen(W2, H2, '各題平均與範圍');
+    for (var v2 = 1; v2 <= 5; v2++) s2 += '<line x1="' + x2(v2) + '" x2="' + x2(v2) + '" y1="' + (T2 - 6) + '" y2="' + (H2 - 6) + '" class="grid"/>' + svgText(x2(v2), T2 - 10, v2, 'middle', 'ax');
+    list.forEach(function (it, i) {
+      var cy = T2 + i * rowH2 + rowH2 / 2, lv = LV[it.level] || LV['資料不足'];
+      s2 += svgText(8, cy + 4, it.code + ' ' + (it.title.length > 15 ? it.title.slice(0, 15) + '…' : it.title), 'start', 'lab');
+      if (it.n) {
+        s2 += '<g class="pt ' + lv.c + '" tabindex="0" data-tip="' + esc(it.code + ' ' + it.title + '：平均 ' + it.mean + '，' + it.min + '–' + it.max + '，' + it.n + ' 筆，' + it.level + (it.raterNote ? '（' + it.raterNote + '）' : '')) + '">' +
+          (it.max > it.min ? '<line x1="' + x2(it.min) + '" x2="' + x2(it.max) + '" y1="' + cy + '" y2="' + cy + '" class="rng"/>' : '') +
+          '<rect x="' + (L2 - 4) + '" y="' + (cy - rowH2 / 2) + '" width="' + (W2 - L2 - Rm2 + 8) + '" height="' + rowH2 + '" class="hit"/><circle cx="' + x2(it.mean) + '" cy="' + cy + '" r="6" class="dot"/></g>';
+      }
+      s2 += svgText(W2 - Rm2 + 26, cy + 4, it.n ? it.n + ' 筆・' + it.level + (lv.g ? ' ' + lv.g : '') : '還沒評', 'start', 'lab' + (it.n ? '' : ' mu'));
+    });
+    return s2 + '</svg>';
+  }
+  // 每班病人數（goal＝目標 PPH × 每班時數，畫成虛線）
+  function patients(list, goal) {
+    var pts = list.filter(function (p) { return p.n !== null && p.n !== undefined; });
+    if (!pts.length) return '<p class="empty">還沒有病人數。</p>';
+    var nw = narrow(), W = nw ? 360 : 520, Hh = 230, L = 30, Rm = goal ? (nw ? 52 : 64) : 10, T = 18, B = 30, max = Math.max(5, goal || 0, Math.max.apply(null, pts.map(function (p) { return p.n; })));
+    var top = Math.ceil(max / 5) * 5, band = (W - L - Rm) / pts.length, bw = Math.min(24, band * 0.6);
+    var y = function (v) { return T + (top - v) * (Hh - T - B) / top; };
+    var s = svgOpen(W, Hh, '每班病人數');
+    for (var v = 0; v <= top; v += top / 5) s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="grid"/>' + svgText(L - 6, y(v) + 4, v, 'end', 'ax');
+    var mx = Math.max.apply(null, pts.map(function (p) { return p.n; })), every = nw ? Math.ceil(pts.length / 6) : (pts.length <= 12 ? 1 : Math.ceil(pts.length / 12));
+    pts.forEach(function (p, i) {
+      var cx = L + band * i + band / 2, h0 = Math.max(0, (Hh - B) - y(p.n)), r = Math.min(4, h0);
+      var path = 'M' + (cx - bw / 2) + ',' + (Hh - B) + ' V' + (y(p.n) + r) + ' Q' + (cx - bw / 2) + ',' + y(p.n) + ' ' + (cx - bw / 2 + r) + ',' + y(p.n) + ' H' + (cx + bw / 2 - r) + ' Q' + (cx + bw / 2) + ',' + y(p.n) + ' ' + (cx + bw / 2) + ',' + (y(p.n) + r) + ' V' + (Hh - B) + ' Z';
+      s += '<g class="pt" tabindex="0" data-tip="' + esc(ED.md(p.date) + ' ' + p.code + '：' + p.n + ' 位病人' + (p.src === '補登' ? '（助理補登）' : '')) + '"><rect x="' + (cx - band / 2) + '" y="' + T + '" width="' + band + '" height="' + (Hh - B - T) + '" class="hit"/><path d="' + path + '" class="bar"/></g>';
+      if (p.n === mx) s += svgText(cx, y(p.n) - 6, p.n, 'middle', 'val');
+      if (i % every === 0 || i === pts.length - 1) s += svgText(cx, Hh - 12, ED.md(p.date), 'middle', 'ax');
+    });
+    if (goal) s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + y(goal) + '" y2="' + y(goal) + '" class="ref goal"/>' + svgText(W - Rm + 6, y(goal) + 4, '目標 ' + Math.round(goal * 10) / 10, 'start', 'refl');
+    return s + '</svg>';
+  }
+  function list(title, cls, arr) { return arr.length ? '<p class="an-h' + (cls ? ' ' + cls : '') + '">' + title + '</p><ul>' + arr.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' : ''; }
+  function line(title, arr) { return arr.length ? '<p class="an-h">' + title + '</p><p class="small">' + arr.map(esc).join('、') + '</p>' : ''; }
+  // 判讀＋三張圖＋文字回饋
+  //   A：analyzePgy_ 的結果；R：{ hours, target }；opts.admin：管理頁；opts.texts：要不要列文字回饋（PGY 頁另外列完整回饋）
+  function analysis(A, R, opts) {
+    opts = opts || {};
+    var h = '<div class="card an">' + A.lines.map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('');
+    h += list('需要加強 ▼', 'need', A.need) + list('表現不錯 ▲', 'good', A.good) + line('符合預期', A.ok) + line('還需要觀察（不到 2 筆）', A.thin) + line('這個月還沒評到', A.notYet) + line('常被跳過（不容易觀察）', A.hard);
+    if (!opts.admin) h += '<p class="small muted" style="margin-top:10px">每題至少 2 筆才下結論；判讀只用於回饋，不用來判定是否通過。</p>';
+    h += '</div><div class="charts">';
+    h += '<section class="chart"><h3>下一班的監督程度（必問題）</h3>' + e0(A.series) + '</section>';
+    var LD = A.load || {}, goal = R.target ? R.target * R.hours : null;
+    h += '<section class="chart"><h3>每班病人數</h3><p class="small muted">' + (LD.avg !== null && LD.avg !== undefined ? '平均 ' + LD.avg + ' 人／班、PPH ' + LD.pph : '還沒有病人數') +
+      (R.target ? '（目標 PPH ' + R.target + '＝每班 ' + Math.round(goal * 10) / 10 + ' 人）' : '') + (LD.missing ? '；' + LD.missing + ' 班病人數待補' : '') + '</p>' + patients(A.patients, goal) + '</section>';
+    h += '<section class="chart full"><h3>各題表現</h3><p class="small muted">點＝平均，橫線＝最低到最高，' + (narrow() ? '上面' : '右邊') + '是筆數與判讀。</p>' +
+      items(A.items.filter(function (it) { return it.n || it.rotate || it.fixed; })) + '</section></div>';
+    if (opts.texts !== false) {
+      h += '<h3>文字回饋</h3>' + (A.texts.length ? A.texts.map(function (t) {
+        return '<article class="fb"><div class="fb-h"><b>' + esc(ED.md(t.date)) + ' ' + esc(t.code) + '</b><span>' + esc(t.att) + '</span></div><div class="fb-tx">' + (t.good ? '<p><span>做得好</span>' + esc(t.good) + '</p>' : '') + (t.better ? '<p><span>下次可以更好</span>' + esc(t.better) + '</p>' : '') + '</div>' +
+          (opts.admin && (t.flag || t.pdNote) ? '<p class="small warn" style="margin:8px 0 0"><b>🔒 ' + (t.flag ? '需要關注 ' : '') + '</b>' + esc(t.pdNote) + '</p>' : '') + '</article>';
+      }).join('') : '<p class="empty">還沒有文字回饋。</p>');
+    }
+    return h;
+  }
+  // 滑過／點到圖上的點顯示說明（沒有 #tip 就建一個）
+  function bindTips(pane) {
+    var tip = document.getElementById('tip');
+    if (!tip) { tip = document.createElement('div'); tip.id = 'tip'; tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true; document.body.appendChild(tip); }
+    if (!pane) return;
+    var show = function (el, x, y) { tip.textContent = el.getAttribute('data-tip'); tip.hidden = false; tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, x + 12)) + 'px'; tip.style.top = (y + 14) + 'px'; };
+    pane.onpointermove = function (e) { var el = e.target.closest ? e.target.closest('[data-tip]') : null; if (el) show(el, e.clientX, e.clientY); else tip.hidden = true; };
+    pane.onpointerleave = function () { tip.hidden = true; };
+    pane.onfocusin = function (e) { var el = e.target.closest ? e.target.closest('[data-tip]') : null; if (!el) return; var r = el.getBoundingClientRect(); show(el, r.left, r.bottom); };
+    pane.onfocusout = function () { tip.hidden = true; };
+  }
+  return { LV: LV, e0: e0, items: items, patients: patients, analysis: analysis, bindTips: bindTips };
+})();

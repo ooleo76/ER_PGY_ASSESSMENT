@@ -1,4 +1,4 @@
-/* 學員個人頁（me/#t=個人代碼）：PGY 有 QR code、回饋與判讀；其他學員看跟了哪些主治 */
+/* PGY 個人連結頁（me/#t=個人代碼）：QR code、班表（列表／月曆）、個人評估歷程 */
 (function () {
   'use strict';
   var esc = ED.esc, root = document.getElementById('app'), H = ED.hashParams(), D = null, month = '';
@@ -10,11 +10,13 @@
       function (e) { ED.fail(root, e, start); }).then(function () { var u = root.querySelector('.upd'); if (u) u.remove(); });
   }
   function draw(cached) {
-    var me = D.me, h = ED.header(esc(me.name) + ' ' + ED.badge(me.grade || me.title), { sub: ED.monthSelect(D.months, D.month) + (me.school ? '<span>' + esc(me.school) + '</span>' : '') + (cached ? '<span class="upd">更新中…</span>' : '') });
+    var me = D.me, h = ED.header(esc(me.name) + ' ' + ED.badge(me.grade || me.title), { sub: ED.monthChips(D.months, D.month) + (me.school ? '<span>' + esc(me.school) + '</span>' : '') + (cached ? '<span class="upd">更新中…</span>' : '') });
     h += '<main class="wrap">' + Views.me(D) + '<p class="small muted center" style="margin-top:20px">個人連結請勿轉傳。也可以到首頁用人事號登入。</p><p class="foot">網頁 ' + ED.VERSION + '</p></main>';
     root.innerHTML = h;
+    if (window.Charts) Charts.bindTips(root);
   }
-  root.addEventListener('change', function (e) { if (e.target.getAttribute('data-act') === 'month') { month = e.target.value; D = null; start(); } });
+  Views.bindMonth(root, function (m) { month = m; D = null; start(); });
+  Views.bindSched(root, function () { return D; }, function () { draw(false); });
   Views.bindQr(root, function () { return D; });
   start();
 })();

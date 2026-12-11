@@ -1,4 +1,4 @@
-/* 首頁：登入（人事號＋密碼，預設＝分機）、忘記密碼、更改密碼；登入後看自己的班表與帶教 */
+/* 首頁：登入（人事號＋密碼，預設＝分機）、忘記密碼、更改密碼；登入後看自己的班表與帶教（PGY 另有 QR 與個人評估歷程） */
 (function () {
   'use strict';
   var esc = ED.esc, root = document.getElementById('app'), H = ED.hashParams(), D = null, month = '', lastPw = '', showPw = false;
@@ -85,11 +85,12 @@
     var isAtt = D.kind === 'att';
     var right = '<div class="tr"><button type="button" class="hb" data-act="pw">改密碼</button><button type="button" class="hb" data-act="logout">登出</button></div>';
     var title = esc(D.me.name) + (isAtt ? ' 醫師' : ' ' + ED.badge(D.me.grade || D.me.title));
-    var h = ED.header(title, { right: right, sub: ED.monthSelect(D.months, D.month) + (cached ? '<span class="upd">更新中…</span>' : '') }) + '<main class="wrap' + (isAtt ? ' wide' : '') + '">';
+    var h = ED.header(title, { right: right, sub: ED.monthChips(D.months, D.month) + (cached ? '<span class="upd">更新中…</span>' : '') }) + '<main class="wrap' + (isAtt ? ' wide' : '') + '">';
     if (showPw || D.me.pwDefault && !ED.store('pwLater', undefined, true)) h += pwCard();
     h += isAtt ? Views.att(D, { selfLink: true, canFill: true }) : Views.me(D);
     h += '<p class="foot">網頁 ' + ED.VERSION + (ED.server.v ? '・後台 ' + esc(ED.server.v) : '') + '</p></main>';
     root.innerHTML = h;
+    if (window.Charts) Charts.bindTips(root);
     var f = root.querySelector('#pwf');
     if (f) f.onsubmit = function (e) {
       e.preventDefault();
@@ -114,7 +115,8 @@
     else if (act === 'pw') { showPw = !showPw; draw(false); }
     else if (act === 'later') { showPw = false; ED.store('pwLater', 1, true); draw(false); }
   });
-  root.addEventListener('change', function (e) { if (e.target.getAttribute('data-act') === 'month') { month = e.target.value; D = null; loadHome(); } });
+  Views.bindMonth(root, function (m) { month = m; D = null; loadHome(); });
+  Views.bindSched(root, function () { return D; }, function () { draw(false); });
   Views.bindQr(root, function () { return D; });
   Views.bindFill(root, function () { loadHome(); });
   start();
