@@ -457,3 +457,49 @@ a.pc-n:hover{background:var(--wash)}
 .lk-ch span{font-size:13.5px}
 @media(max-width:600px){.lk-cell{font-size:11px;min-height:60px;padding:3px}.lk-dn{font-size:12px}.lk-top code,.lk-sh code{font-size:9.5px;padding:1px 2px}}
 @media print{.sch-h .btn,.sch-h .chips,.metabs,.mchips{display:none}}
+
+/* ---------- v3.4 ---------- */
+/* 主治月曆＝查班表：班別字大一點，學員用職級顏色（PGY 綠、急診住院醫師 藍、外訓住院醫師 紫、牙科 Intern 橘、UGY 灰） */
+:root{--rk-pgy-bg:#DDF0DF;--rk-pgy:#1E6B2B;--rk-er-bg:#DCE8F8;--rk-er:#1B4F96;--rk-ext-bg:#ECE5F7;--rk-ext:#5B3F92;--rk-dent-bg:#FBE8D3;--rk-dent:#8F4C00;--rk-ugy-bg:#E7ECEA;--rk-ugy:#4D5B57}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--rk-pgy-bg:#1F3B24;--rk-pgy:#9BD8A4;--rk-er-bg:#1C2E48;--rk-er:#9CC2F2;--rk-ext-bg:#2D2442;--rk-ext:#C9B6EE;--rk-dent-bg:#3D2A14;--rk-dent:#F0C08A;--rk-ugy-bg:#2A3230;--rk-ugy:#B8C4C0}}
+:root[data-theme=dark]{--rk-pgy-bg:#1F3B24;--rk-pgy:#9BD8A4;--rk-er-bg:#1C2E48;--rk-er:#9CC2F2;--rk-ext-bg:#2D2442;--rk-ext:#C9B6EE;--rk-dent-bg:#3D2A14;--rk-dent:#F0C08A;--rk-ugy-bg:#2A3230;--rk-ugy:#B8C4C0}
+.pcal.big .pc-top code{font-size:15px;padding:3px 6px;border-color:var(--muted)}
+.pcal.big .pc-c{min-height:96px}
+.pc-n.rk{border-left:0;padding:1px 6px;margin:2px 0;border-radius:6px;font-weight:600}
+.pc-n.rk small{color:inherit;opacity:.8}
+.r-pgy{background:var(--rk-pgy-bg);color:var(--rk-pgy)}.r-er{background:var(--rk-er-bg);color:var(--rk-er)}.r-ext{background:var(--rk-ext-bg);color:var(--rk-ext)}
+.r-dent{background:var(--rk-dent-bg);color:var(--rk-dent)}.r-ugy{background:var(--rk-ugy-bg);color:var(--rk-ugy)}
+.pc-sw.r-pgy{background:var(--rk-pgy-bg);box-shadow:inset 0 0 0 2px var(--rk-pgy)}.pc-sw.r-er{background:var(--rk-er-bg);box-shadow:inset 0 0 0 2px var(--rk-er)}
+.pc-sw.r-ext{background:var(--rk-ext-bg);box-shadow:inset 0 0 0 2px var(--rk-ext)}.pc-sw.r-dent{background:var(--rk-dent-bg);box-shadow:inset 0 0 0 2px var(--rk-dent)}.pc-sw.r-ugy{background:var(--rk-ugy-bg);box-shadow:inset 0 0 0 2px var(--rk-ugy)}
+@media(max-width:600px){.pcal.big .pc-top code{font-size:12px;padding:1px 3px}.pcal.big .pc-c{min-height:64px}.pc-n.rk{padding:1px 2px;margin:1px 0;border-radius:4px}}
+/* Procedure EPA（選填） */
+.ev-prow{margin-top:10px;padding-top:2px}
+.ev-prow+.ev-prow{border-top:1px dashed var(--rule);padding-top:10px}
+.ev-prow input[type=text]{margin-top:8px}
+.ev-pn{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
+.ev-pn .ev-link{padding:0;min-height:30px}
+.ev-epa button i{width:30px;border-radius:8px}
+/* EPA 等級：同一個顏色由淺到深（2a → 4） */
+.epa{display:inline-block;min-width:28px;text-align:center;padding:1px 6px;margin:1px 2px;border-radius:6px;font-size:12.5px;font-weight:700;line-height:1.5}
+.epa.e2a{background:#E3F1EE;color:#1E5A52}.epa.e2b{background:#C3E3DB;color:#174E47}.epa.e3a{background:#8FCABD;color:#0F3F39}.epa.e3b{background:#3F9C8C;color:#fff}.epa.e4{background:#1E6B62;color:#fff}
+.fb-proc{margin:8px 0 0;font-size:14px;line-height:1.7}
+.fb-proc>span{display:inline-block;font-size:12px;color:var(--muted);margin-right:6px}
+.fb-proc small{color:var(--muted);margin-left:2px}
+.ptab{width:100%;border-collapse:collapse;font-size:14px}
+.ptab th,.ptab td{padding:6px 8px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:middle}
+.ptab th{font-size:12.5px;color:var(--muted);font-weight:600}
+.ptab td.n,.ptab th.n{text-align:right}
+.ptab td.hist{white-space:normal;min-width:120px}
+.epa-legend{line-height:2;color:var(--muted)}
+.evproc{margin-top:4px;font-family:inherit;line-height:1.7}
+/* 全部輪訓 */
+.histseg{margin:12px 0 4px}
+.histnote{background:var(--card);border-radius:10px;padding:8px 12px}
+.rot tr.cur td{background:var(--wash)}
+.cv .msep{stroke:var(--muted);stroke-dasharray:4 4;stroke-width:1}
+.cv .mlab{font-size:12px;fill:var(--muted);font-weight:600}
+.cv .dot.hollow{fill:var(--bg);stroke:var(--muted);stroke-width:2}
+.cv .dl.up .rng{stroke:var(--teal)}.cv .dl.down .rng{stroke:var(--brick)}
+details.hmonth{margin:8px 0;border:1px solid var(--rule);border-radius:12px;padding:6px 12px}
+details.hmonth>summary{cursor:pointer;font-weight:700;padding:6px 0}
+@media(max-width:600px){.ptab th:nth-child(4),.ptab td:nth-child(4),.ptab th:nth-child(5),.ptab td:nth-child(5){display:none}.ptab th,.ptab td{padding:6px 5px}}

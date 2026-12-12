@@ -56,14 +56,15 @@
   function draftKey() { return 'draft.' + (H.q || 'self') + '.' + (ctx.pgy ? ctx.pgy.name : ''); }
   function init(keep, fromCache) {
     var old = st || {};
-    st = { shiftKey: 'manual', manual: { date: ctx.today, code: '' }, attending: '', items: ctx.items, skipped: [], scores: {}, patients: '', patientsLater: false, good: '', better: '', flag: false, pdNote: '',
+    st = { shiftKey: 'manual', manual: { date: ctx.today, code: '' }, attending: '', items: ctx.items, skipped: [], scores: {}, patients: '', patientsLater: false, good: '', better: '', flag: false, pdNote: '', procs: [newProc()],
       mode: '已評', pin: '', remember: false, busy: false, error: '', done: null, loadingItems: false, pinMsg: '', touched: false, fromCache: fromCache, note: '' };
     if (!ctx.pgy) { draw(); return; }
     st.shiftKey = ctx.detected || (ctx.shifts[0] ? ctx.shifts[0].key : 'manual');
-    if (keep) ['attending', 'patients', 'patientsLater', 'good', 'better', 'flag', 'pdNote', 'mode'].forEach(function (k) { st[k] = old[k]; });
+    if (keep) ['attending', 'patients', 'patientsLater', 'good', 'better', 'flag', 'pdNote', 'mode', 'procs'].forEach(function (k) { if (old[k] !== undefined) st[k] = old[k]; });
     var d = keep ? null : ED.store(draftKey());
     if (d && (Date.now() - d.savedAt > 12 * 3600e3)) { ED.store(draftKey(), null); d = null; }
-    if (d) { ['shiftKey', 'manual', 'attending', 'items', 'skipped', 'scores', 'patients', 'patientsLater', 'good', 'better', 'flag', 'pdNote', 'mode'].forEach(function (k) { if (d[k] !== undefined) st[k] = d[k]; }); st.restored = true; st.touched = true; st.shiftChosen = true; }
+    if (d) { ['shiftKey', 'manual', 'attending', 'items', 'skipped', 'scores', 'patients', 'patientsLater', 'good', 'better', 'flag', 'pdNote', 'mode', 'procs'].forEach(function (k) { if (d[k] !== undefined) st[k] = d[k]; }); st.restored = true; st.touched = true; st.shiftChosen = true; }
+    if (!st.procs || !st.procs.length) st.procs = [newProc()];
     if (st.shiftKey !== 'manual' && !shift()) st.shiftKey = ctx.shifts[0] ? ctx.shifts[0].key : 'manual';
     if (ctx.mode === 'self' && ctx.who) st.attending = ctx.who.name;
     st.attending = st.attending || defaultAttending();
@@ -81,6 +82,20 @@
   function target() { var s = shift(); return s ? { date: s.date, code: s.code } : { date: st.manual.date, code: st.manual.code.trim() }; }
   function cfgPw() { return ctx.cfg.needPw !== undefined ? ctx.cfg.needPw : ctx.cfg.needPin; }
   function needPw() { return st.attending && cfgPw() && !signedAs(st.attending); }
+  /* Procedure EPA（選填）：一列＝一項 procedure＋信任等級 */
+  function newProc() { return { name: '', other: '', level: '' }; }
+  function procCfg() { return ctx && ctx.cfg && ctx.cfg.proc; }
+  function procName(p) { return p.name === '其他' ? '其他：' + String(p.other || '').trim() : p.name; }
+  function procMissing() {
+    var m = [];
+    if (!procCfg()) return m;
+    st.procs.forEach(function (p) {
+      if (p.name && !p.level) m.push('「' + (p.name === '其他' ? (p.other || '其他') : p.name) + '」的信任等級');
+      else if (!p.name && p.level) m.push('procedure 項目');
+      else if (p.name === '其他' && !String(p.other || '').trim()) m.push('procedure 名稱');
+    });
+    return m;
+  }
   function missing() {
     var m = [], t = target();
     if (!st.attending) m.push('主治');
@@ -91,6 +106,7 @@
       if (n) m.push(n + ' 題');
       if (ctx.cfg.requireText && !st.good.trim()) m.push('做得好');
       if (ctx.cfg.requireText && !st.better.trim()) m.push('下次可以更好');
+      m = m.concat(procMissing());
     }
     if (needPw() && !/^\d{4,8}$/.test(st.pin)) m.push('密碼');
     return m;
@@ -99,7 +115,7 @@
     st.touched = true;
     if (st.done || !ctx.pgy) return;
     ED.store(draftKey(), { savedAt: Date.now(), shiftKey: st.shiftKey, manual: st.manual, attending: st.attending, items: st.items, skipped: st.skipped,
-      scores: st.scores, patients: st.patients, patientsLater: st.patientsLater, good: st.good, better: st.better, flag: st.flag, pdNote: st.pdNote, mode: st.mode });
+      scores: st.scores, patients: st.patients, patientsLater: st.patientsLater, good: st.good, better: st.better, flag: st.flag, pdNote: st.pdNote, mode: st.mode, procs: st.procs });
   }
 
   /* ---------- 畫面 ---------- */
@@ -118,6 +134,24 @@
     }
     if (it.code === 'E0' && v === 1) h += '<p class="ev-note warn">選 1 分時，建議在下方「只給計畫主持人」勾選需要關注。</p>';
     if (swappable && st.items.alt.length) h += '<button type="button" class="ev-swap" data-act="swap" data-code="' + esc(it.code) + '"><i aria-hidden="true">↻</i><span>今天沒觀察到，換一題' + (it.skipWhen ? '<small>' + esc(it.skipWhen) + '</small>' : '') + '</span></button>';
+    return h + '</section>';
+  }
+  function procHtml() {
+    var C = procCfg(), h = '<section class="ev-item ev-proc"><div class="ev-q"><b>Procedure</b><span class="ev-opt">選填</span></div><div class="ev-ask">今天有讓他做 procedure 嗎？選項目和信任等級；沒有就跳過。</div>';
+    st.procs.forEach(function (p, i) {
+      h += '<div class="ev-prow" data-i="' + i + '">' + (st.procs.length > 1 ? '<div class="ev-pn">第 ' + (i + 1) + ' 項<button type="button" class="ev-link" data-act="procdel" data-i="' + i + '">移除</button></div>' : '') +
+        '<select data-act="procname" data-i="' + i + '" aria-label="Procedure 項目"><option value="">（沒有做，或不填）</option>' +
+        C.options.map(function (o) { return '<option' + (o === p.name ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' +
+        (p.name === '其他' ? '<input type="text" data-act="procother" data-i="' + i + '" value="' + esc(p.other || '') + '" maxlength="30" placeholder="是什麼 procedure？" aria-label="其他 procedure 名稱">' : '');
+      if (p.name) {
+        h += '<div class="ev-opts ev-epa" role="radiogroup" aria-label="' + esc(procName(p)) + ' 的信任等級">' + C.levels.map(function (lv) {
+          return '<button type="button" role="radio" data-act="proclv" data-i="' + i + '" data-v="' + lv[0] + '" aria-checked="' + (p.level === lv[0]) + '"><i>' + lv[0] + '</i><span>' + esc(lv[1]) + '</span></button>';
+        }).join('') + '</div>';
+      }
+      h += '</div>';
+    });
+    var last = st.procs[st.procs.length - 1];
+    if (st.procs.length < (C.max || 3) && last && last.name && last.level) h += '<button type="button" class="ev-link" data-act="procadd">＋ 再加一項 procedure</button>';
     return h + '</section>';
   }
   function pgySelect() {
@@ -189,6 +223,7 @@
       if (ctx.last) h += '<div class="ev-last"><span>上次給他的建議（' + esc(ED.md(ctx.last.date)) + ' ' + esc(ctx.last.att) + '）</span>' + esc(ctx.last.text) + '</div>';
       if (st.loadingItems) h += '<p class="ev-sub">題目載入中…</p>';
       else { st.items.fixed.forEach(function (it) { h += itemHtml(it, false); }); st.items.pick.forEach(function (it) { h += itemHtml(it, true); }); }
+      if (procCfg() && !st.loadingItems) h += procHtml();
       var req = ctx.cfg.requireText ? '<span class="ev-req">必填</span>' : '<span class="ev-opt">選填</span>';
       h += '<section class="ev-item"><div class="ev-q"><b>做得好的一件事</b>' + req + '<span class="ev-opt">PGY 看得到</span></div><textarea data-act="good" rows="2" maxlength="500" placeholder="越具體越好，例如：主動回報檢傷二級病人的血壓變化">' + esc(st.good) + '</textarea></section>';
       h += '<section class="ev-item"><div class="ev-q"><b>下次可以更好的一件事</b>' + req + '<span class="ev-opt">PGY 看得到</span></div><textarea data-act="better" rows="2" maxlength="500" placeholder="給一個下次就能做的建議">' + esc(st.better) + '</textarea>' +
@@ -281,6 +316,11 @@
     } else if (act === 'send') send();
     else if (act === 'edit') { st.done = null; st.error = ''; draw(); }
     else if (act === 'monthpanel') monthPanel();
+    else if (act === 'proclv') {
+      var pi = +t.getAttribute('data-i'), pv = t.getAttribute('data-v');
+      if (st.procs[pi]) { st.procs[pi].level = st.procs[pi].level === pv ? '' : pv; saveDraft(); draw(); }
+    } else if (act === 'procadd') { st.procs.push(newProc()); saveDraft(); draw(); }
+    else if (act === 'procdel') { st.procs.splice(+t.getAttribute('data-i'), 1); if (!st.procs.length) st.procs = [newProc()]; saveDraft(); draw(); }
     else if (act === 'pickpgy') { var name = t.getAttribute('data-v'); ED.store(draftKey(), null); fetchCtx(name, true, false); }
   });
   root.addEventListener('change', function (e) {
@@ -290,6 +330,7 @@
     else if (act === 'pgy') { if (t.value) fetchCtx(t.value, true, true); }
     else if (act === 'flag') { st.flag = t.checked; saveDraft(); }
     else if (act === 'remember') st.remember = t.checked;
+    else if (act === 'procname') { var pr = st.procs[+t.getAttribute('data-i')]; if (pr) { pr.name = t.value; if (!t.value) pr.level = ''; if (t.value !== '其他') pr.other = ''; saveDraft(); draw(); } }
     else if (act === 'mdate' || act === 'mcode') {
       st.manual[act === 'mdate' ? 'date' : 'code'] = t.value.trim(); st.shiftChosen = true;
       if (st.manual.date && st.manual.code) reloadItems(); else refreshBar();
@@ -303,6 +344,7 @@
     else if (act === 'patients') { st.patients = t.value.replace(/\D/g, '').slice(0, 2); }
     else if (act === 'pin') { st.pin = t.value.replace(/\D/g, '').slice(0, 8); if (t.value !== st.pin) t.value = st.pin; st.touched = true; refreshBar(); return; }
     else if (act === 'mcode') st.manual.code = t.value.trim();
+    else if (act === 'procother') { var po = st.procs[+t.getAttribute('data-i')]; if (po) po.other = t.value; }
     else return;
     saveDraft();
     refreshBar();
@@ -318,6 +360,7 @@
       payload.scores = st.scores; payload.patients = st.patientsLater ? '' : parseInt(st.patients, 10); payload.patientsLater = !!st.patientsLater;
       payload.good = st.good.trim(); payload.better = st.better.trim();
       payload.skipped = st.skipped.filter(function (c) { return payload.asked.indexOf(c) < 0; });
+      if (procCfg()) payload.procs = st.procs.filter(function (p) { return p.name && p.level; }).map(function (p) { return { name: procName(p), level: p.level }; });
     }
     st.busy = true; st.error = ''; refreshBar();
     var b = root.querySelector('[data-act=send]'); if (b) b.textContent = '送出中…';

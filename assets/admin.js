@@ -326,8 +326,9 @@
     h += '<div class="scroll"><table class="ad-tb"><thead><tr><th>日期</th><th>班別</th><th>PGY</th><th>主治</th><th>狀態</th><th class="n">病人</th><th>分數</th><th>回饋</th><th></th></tr></thead><tbody>';
     L.forEach(function (e) {
       var sc = e.asked.filter(function (k) { return e.scores[k]; }).map(function (k) { return k + ' ' + e.scores[k]; }).join('・');
+      var pr = (e.procs || []).map(function (p) { return esc(p.name) + ' ' + Charts.epaChip(p.level); }).join('<br>');
       h += '<tr' + (e.deleted ? ' style="opacity:.45;text-decoration:line-through"' : '') + '><td style="white-space:nowrap">' + esc(ED.md(e.date)) + '</td><td><code>' + esc(e.code) + '</code></td><td class="nm">' + esc(e.pgy) + '</td><td style="white-space:nowrap">' + esc(e.att) +
-        (e.sched.length && e.sched.indexOf(e.att) < 0 ? '<br><span class="pill">班表：' + esc(e.sched.join('、')) + '</span>' : '') + '<br><span class="small muted">' + esc(e.via || '') + '</span></td><td>' + ED.status(e.status === '已評' && e.late ? '逾期' : e.status) + '</td><td class="n">' + (e.patients === null ? '' : e.patients) + '</td><td class="small mono">' + esc(sc) + '</td>' +
+        (e.sched.length && e.sched.indexOf(e.att) < 0 ? '<br><span class="pill">班表：' + esc(e.sched.join('、')) + '</span>' : '') + '<br><span class="small muted">' + esc(e.via || '') + '</span></td><td>' + ED.status(e.status === '已評' && e.late ? '逾期' : e.status) + '</td><td class="n">' + (e.patients === null ? '' : e.patients) + '</td><td class="small mono">' + esc(sc) + (pr ? '<div class="evproc">' + pr + '</div>' : '') + '</td>' +
         '<td class="small" style="min-width:200px">' + (e.good ? '👍 ' + esc(e.good) + '<br>' : '') + (e.better ? '➜ ' + esc(e.better) : '') + (e.flag || e.pdNote ? '<br><b class="warn">🔒 ' + (e.flag ? '需要關注 ' : '') + esc(e.pdNote) + '</b>' : '') + '</td>' +
         '<td style="white-space:nowrap">' + (e.deleted ? '' : '<button type="button" class="btn ghost sm" data-act="editev" data-v="' + esc(e.id) + '">更正</button> ') +
         '<button type="button" class="btn ghost sm" data-act="' + (e.deleted ? 'restore' : 'delev') + '" data-v="' + esc(e.id) + '">' + (e.deleted ? '復原' : '刪除') + '</button></td></tr>';
@@ -338,10 +339,17 @@
     var codes = {};
     L.forEach(function (e) { e.asked.forEach(function (k) { codes[k] = 1; }); });
     var cs = Object.keys(codes).sort();
-    return [['編號', '日期', '班別', '時段', 'PGY', '年級', '主治', '班表主治', '狀態', '逾時完成', '病人數'].concat(cs).concat(['做得好', '下次可以更好', '需要關注', '給主持人', '處理狀態', '處理紀錄', '來源', '驗證', '送出時間', '修改時間', '刪除'])].concat(L.map(function (e) {
+    return [['編號', '日期', '班別', '時段', 'PGY', '年級', '主治', '班表主治', '狀態', '逾時完成', '病人數'].concat(cs).concat(['Procedure', '做得好', '下次可以更好', '需要關注', '給主持人', '處理狀態', '處理紀錄', '來源', '驗證', '送出時間', '修改時間', '刪除'])].concat(L.map(function (e) {
       return [e.id, e.date, e.code, e.period, e.pgy, e.grade, e.att, e.sched.join('、'), e.status, e.late ? '是' : '', e.patients === null ? '' : e.patients].concat(cs.map(function (k) { return e.scores[k] || ''; }))
-        .concat([e.good, e.better, e.flag ? '是' : '', e.pdNote, e.handled || '', e.handleNote || '', e.via, e.auth, e.ts, e.mt, e.deleted ? '是' : '']);
+        .concat([e.procText || '', e.good, e.better, e.flag ? '是' : '', e.pdNote, e.handled || '', e.handleNote || '', e.via, e.auth, e.ts, e.mt, e.deleted ? '是' : '']);
     }));
+  }
+  // Procedure 一項一列（方便用樞紐分析看每一項 procedure 的等級）
+  var EPA_D = { '2a': '教師在旁逐步共同操作', '2b': '教師在旁必要時協助', '3a': '教師事後重點確認', '3b': '必要時知會教師確認', '4': '獨立執行' };
+  function procRows(L) {
+    var out = [['編號', '日期', '班別', 'PGY', '年級', '主治', 'Procedure', '等級', '等級說明']];
+    L.forEach(function (e) { if (e.deleted || e.status !== '已評') return; (e.procs || []).forEach(function (p) { out.push([e.id, e.date, e.code, e.pgy, e.grade, e.att, p.name, p.level, EPA_D[p.level] || '']); }); });
+    return out;
   }
   function editEval(id) {
     var e = S.evals.list.filter(function (x) { return x.id === id; })[0]; if (!e) return;
@@ -351,12 +359,15 @@
     var body = '<div class="ad-set" style="grid-template-columns:90px minmax(0,1fr)">' +
       '<label>日期</label><input type="date" name="date" value="' + esc(e.date) + '"><label>班別</label><input name="code" value="' + esc(e.code) + '">' +
       '<label>主治</label>' + sel('att', atts, e.att) + '<label>PGY</label>' + sel('pgy', pg, e.pgy) + '<label>狀態</label>' + sel('status', ['已評', '互動太少', 'PGY未到'], e.status) +
-      '<label>病人數</label><input name="patients" inputmode="numeric" value="' + esc(e.patients === null ? '' : e.patients) + '"><label>原因</label><input name="reason" placeholder="例如：換班後選錯主治"></div>' +
-      '<p class="small muted">分數與回饋內容不能改；更正會留在「修改紀錄」。</p>';
+      '<label>病人數</label><input name="patients" inputmode="numeric" value="' + esc(e.patients === null ? '' : e.patients) + '">' +
+      '<label>Procedure</label><input name="procs" value="' + esc(e.procText || '') + '" placeholder="例如：傷口縫合 3a；導尿管置放 2b">' +
+      '<label>原因</label><input name="reason" placeholder="例如：換班後選錯主治"></div>' +
+      '<p class="small muted">分數與回饋內容不能改；Procedure 的格式是「名稱 等級」，多項用；分隔（等級：2a、2b、3a、3b、4）。更正會留在「修改紀錄」。</p>';
     modal('更正評量（' + ED.md(e.date) + ' ' + e.pgy + '）', body, [{ label: '取消', ghost: true, value: false }, { label: '儲存更正', value: 'form' }]).then(function (f) {
       if (!f) return;
       var fields = {};
       ['date', 'code', 'att', 'pgy', 'status', 'patients'].forEach(function (k) { var old = k === 'patients' ? (e.patients === null ? '' : String(e.patients)) : String(e[k]); if (String(f[k]).trim() !== old) fields[k] = String(f[k]).trim(); });
+      if (String(f.procs || '').trim() !== String(e.procText || '')) fields.procs = String(f.procs || '').trim();
       if (!Object.keys(fields).length) { ED.toast('沒有變更'); return; }
       adm('editEval', { id: id, fields: fields, reason: f.reason }).then(function () { S.evals = null; vEvals(); ED.toast('已更正'); }, function (er) { ED.toast(er.message); });
     });
@@ -658,7 +669,7 @@
     var m = S.prMonth || now();
     if (!S.pr || S.pr.month !== m) {
       view('<p class="muted">分析中…</p>');
-      adm('pgyReport', { month: m }).then(function (d) { S.pr = d; vPgy(); }, function (e) { view('<p class="warn">' + esc(e.message) + '</p>'); });
+      adm('pgyReport', { month: m }).then(function (d) { S.pr = d; S.prHist = null; vPgy(); }, function (e) { view('<p class="warn">' + esc(e.message) + '</p>'); });
       return;
     }
     var R = S.pr, h = '<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(R.months.indexOf(m) >= 0 ? R.months : [m].concat(R.months), m, 'prmonth') + '</label>' +
@@ -667,13 +678,13 @@
     var P = S.prSel && R.pgys.filter(function (p) { return p.name === S.prSel; })[0];
     if (P) { view(h + pgyDetail(P, R)); bindTips(); return; }
     h += '<p class="small muted">規則（設計規劃）：每題至少 2 筆才下結論；出現 1 分或平均 ≤ 2.5＝需要加強 ▼；平均 ≥ 3.75＝表現不錯 ▲；必問題最後 3 筆比最前 3 筆高或低 0.5 以上＝進步或退步。點 PGY 看詳細。</p>';
-    h += '<div class="scroll"><table class="ad-tb"><thead><tr><th>PGY</th><th class="n">評量</th><th class="n">必問題平均</th><th class="n">最近</th><th>趨勢</th><th class="n">需要加強</th><th class="n">表現不錯</th><th class="n">需要關注</th><th class="n">平均病人數</th><th class="n">PPH</th></tr></thead><tbody>' +
+    h += '<div class="scroll"><table class="ad-tb"><thead><tr><th>PGY</th><th class="n">評量</th><th class="n">必問題平均</th><th class="n">最近</th><th>趨勢</th><th class="n">需要加強</th><th class="n">表現不錯</th><th class="n">需要關注</th><th class="n">平均病人數</th><th class="n">PPH</th><th class="n">Procedure</th></tr></thead><tbody>' +
       R.pgys.map(function (p) {
-        return '<tr class="click" data-act="prsel" data-v="' + esc(p.name) + '"><td class="nm"><a href="#" data-act="prsel" data-v="' + esc(p.name) + '">' + esc(p.name) + '</a> ' + ED.badge(p.grade || 'PGY') + '</td><td class="n">' + p.evals + (p.other ? '<span class="small muted">＋' + p.other + '</span>' : '') + '</td>' +
+        return '<tr class="click" data-act="prsel" data-v="' + esc(p.name) + '"><td class="nm"><a href="#" data-act="prsel" data-v="' + esc(p.name) + '">' + esc(p.name) + '</a> ' + ED.badge(p.grade || 'PGY') + (p.rot > 1 ? ' <span class="pill" title="這位 PGY 有 ' + p.rot + ' 個月的評量">來過 ' + p.rot + ' 個月</span>' : '') + '</td><td class="n">' + p.evals + (p.other ? '<span class="small muted">＋' + p.other + '</span>' : '') + '</td>' +
           '<td class="n">' + (p.e0 === null ? '—' : p.e0) + '</td><td class="n">' + (p.e0last === null ? '—' : p.e0last) + '</td><td>' + esc(p.trend || (p.evals ? '未滿 4 筆' : '')) + '</td>' +
           '<td class="n' + (p.need ? ' warn' : '') + '">' + p.need + '</td><td class="n">' + p.good + '</td><td class="n' + (p.flags ? ' warn' : '') + '">' + p.flags + '</td>' +
           '<td class="n">' + (p.patAvg === null || p.patAvg === undefined ? '—' : p.patAvg) + (p.patMissing ? '<span class="small muted">（' + p.patMissing + ' 班待補）</span>' : '') + '</td>' +
-          '<td class="n' + (R.target && p.pph !== null && p.pph !== undefined && p.pph < R.target ? ' below' : '') + '">' + (p.pph === null || p.pph === undefined ? '—' : p.pph) + '</td></tr>';
+          '<td class="n' + (R.target && p.pph !== null && p.pph !== undefined && p.pph < R.target ? ' below' : '') + '">' + (p.pph === null || p.pph === undefined ? '—' : p.pph) + '</td><td class="n">' + (p.procN || 0) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     h += '<h3>各題平均（計畫主持人總表）</h3>' + heatmap(R) + legend();
     view(h); bindTips();
@@ -695,7 +706,20 @@
     return h + '</tbody></table></div>';
   }
   function pgyDetail(P, R) {
-    return '<h2 style="margin:6px 0">' + esc(P.name) + ' ' + ED.badge(P.grade || 'PGY') + (P.pid ? ' <span class="small muted">' + esc(P.pid) + '</span>' : '') + '</h2>' + Charts.analysis(P.analysis, R, { admin: true });
+    var h = '<h2 style="margin:6px 0">' + esc(P.name) + ' ' + ED.badge(P.grade || 'PGY') + (P.pid ? ' <span class="small muted">' + esc(P.pid) + '</span>' : '') + '</h2>';
+    if (P.rot > 1) {   // 同一位 PGY 來過不只一次：可以看全部輪訓
+      var all = S.prAll === P.name;
+      h += '<div class="chips seg histseg no-print"><button type="button" class="chip" data-act="prall" data-v="0" aria-pressed="' + !all + '">' + esc(ED.monthLabel(R.month)) + '</button><button type="button" class="chip" data-act="prall" data-v="1" aria-pressed="' + all + '">全部輪訓（' + P.rot + ' 個月）</button></div>';
+      if (all) {
+        var Hs = S.prHist && S.prHist.name === P.name ? S.prHist : null;
+        if (!Hs) {
+          adm('pgyHistory', { name: P.name }).then(function (d) { S.prHist = d.history || { name: P.name, months: [], series: [], items: [], procs: [], texts: [] }; vPgy(); }, function (e) { ED.toast(e.message); });
+          return h + '<p class="muted">整理之前的輪訓…</p>';
+        }
+        return h + Charts.history(Hs, R.month, R, { admin: true });
+      }
+    }
+    return h + Charts.analysis(P.analysis, R, { admin: true });
   }
   function bindTips() { Charts.bindTips(document.getElementById('pane')); }
 
@@ -728,13 +752,14 @@
     S.settings.forEach(function (s) {
       if (s.key === 'UGY最後同步') return;
       var id = 'set-' + ED.hash(s.key);
+      if (s.key === 'Procedure 選項') { h += '<label for="' + id + '">' + esc(s.key) + '</label><textarea id="' + id + '" name="' + esc(s.key) + '" rows="9">' + esc(String(s.value || '').split(/[\n\r,，、；;]+/).map(function (x) { return x.trim(); }).filter(String).join('\n')) + '</textarea><small>' + esc(s.note) + '</small>'; return; }
       h += '<label for="' + id + '">' + esc(s.key) + '</label><input id="' + id + '" name="' + esc(s.key) + '" value="' + esc(s.value) + '"' + (/密碼$/.test(s.key) ? ' class="mono"' : '') + '><small>' + esc(s.note) + '</small>';
     });
     h += '</div><div class="row" style="margin-top:12px"><button class="btn" type="submit">儲存設定</button></div></form>';
     view(h);
     document.getElementById('setf').onsubmit = function (e) {
       e.preventDefault();
-      var vals = {}, old = {}; S.settings.forEach(function (s) { old[s.key] = String(s.value); });
+      var vals = {}, old = {}; S.settings.forEach(function (s) { old[s.key] = s.key === 'Procedure 選項' ? String(s.value || '').split(/[\n\r,，、；;]+/).map(function (x) { return x.trim(); }).filter(String).join('\n') : String(s.value); });
       Array.prototype.forEach.call(e.target.elements, function (el) { if (el.name && String(el.value).trim() !== old[el.name]) vals[el.name] = el.value.trim(); });
       if (!Object.keys(vals).length) { ED.toast('沒有變更'); return; }
       adm('setSettings', { values: vals }).then(function (d) {
@@ -755,6 +780,7 @@
     else if (act === 'logout') logout();
     else if (act === 'pk') { S.pk = v; vPeople(); }
     else if (act === 'pm') { S.pm = v; vPeople(); }
+    else if (act === 'prall') { S.prAll = v === '1' ? S.prSel : ''; vPgy(); }
     else if (act === 'progview') { S.progView = v; vProg(); }
     else if (act === 'progtodo') { S.progTodo = !S.progTodo; vProg(); }
     else if (act === 'progcell') progCell(v);
@@ -826,10 +852,10 @@
       adm('qrCards', { month: S.cardMonth || now() }).then(function (d) { S.cards = d; vQr(); }, function (er) { ED.toast(er.message); });
     } else if (act === 'print') window.print();
     else if (act === 'savebank') saveBank();
-    else if (act === 'csv') { var mm = S.evals.month; xlsxDownload('評量紀錄_' + mm + '.xlsx', [{ name: mm, rows: evalRows(S.evals.list) }]); }
+    else if (act === 'csv') { var mm = S.evals.month; xlsxDownload('評量紀錄_' + mm + '.xlsx', [{ name: mm, rows: evalRows(S.evals.list) }, { name: 'Procedure', rows: procRows(S.evals.list) }]); }
     else if (act === 'year') {
       var y = (S.evalMonth || now()).slice(0, 4);
-      adm('evalsYear', { year: y }).then(function (d) { xlsxDownload('評量紀錄_' + y + '年.xlsx', [{ name: y + '年', rows: evalRows(d.evals) }]); }, function (er) { ED.toast(er.message); });
+      adm('evalsYear', { year: y }).then(function (d) { xlsxDownload('評量紀錄_' + y + '年.xlsx', [{ name: y + '年', rows: evalRows(d.evals) }, { name: 'Procedure', rows: procRows(d.evals) }]); }, function (er) { ED.toast(er.message); });
     } else if (act === 'editev') editEval(v);
     else if (act === 'delev' || act === 'restore') {
       adm(act === 'delev' ? 'deleteEval' : 'restoreEval', { id: v }).then(function () { S.evals = null; S.rep = null; S.pr = null; vEvals(); ED.toast(act === 'delev' ? '已刪除（可復原）' : '已復原'); }, function (er) { ED.toast(er.message); });

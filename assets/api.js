@@ -1,7 +1,7 @@
 /* ED — 每一頁共用：呼叫後台、登入狀態、本機記憶（先顯示上次的資料再更新）、版本標示 */
 var ED = (function () {
   'use strict';
-  var VERSION = 'v3.3.0';
+  var VERSION = 'v3.4.0';
   var C = window.CONFIG || {}, PREFIX = 'edfb3.';
   var server = { v: '' };
 

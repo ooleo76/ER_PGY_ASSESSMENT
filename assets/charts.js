@@ -17,6 +17,16 @@ var Charts = (function () {
     var s = svgOpen(W, Hh, '必問題分數依時間');
     for (var v = 1; v <= 5; v++) s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="grid"/>' + svgText(L - 8, y(v) + 4, v, 'end', 'ax');
     [[3, nw ? 'PGY 常態' : 'PGY 常態 3'], [4, nw ? '離開前目標' : '離開急診前目標 4']].forEach(function (r) { s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + y(r[0]) + '" y2="' + y(r[0]) + '" class="ref"/>' + svgText(W - Rm + 6, y(r[0]) + 4, r[1], 'start', 'refl'); });
+    // 跨月份（全部輪訓）：月份之間畫分隔線、上面標月份
+    if (series.some(function (p, i) { return i && p.month && p.month !== series[i - 1].month; })) {
+      series.forEach(function (p, i) {
+        if (i === 0 || p.month !== series[i - 1].month) {
+          var xs = i === 0 ? L : (x(i - 1) + x(i)) / 2;
+          if (i) s += '<line x1="' + xs + '" x2="' + xs + '" y1="' + (T - 6) + '" y2="' + (Hh - B + 4) + '" class="msep"/>';
+          s += svgText(xs + 4, T + 2, (+p.month.slice(5, 7)) + ' 月', 'start', 'mlab');
+        }
+      });
+    }
     s += '<polyline class="ln" points="' + series.map(function (p, i) { return x(i) + ',' + y(p.s); }).join(' ') + '"/>';
     var every = nw ? Math.ceil(n / 6) : (n <= 12 ? 1 : Math.ceil(n / 12));
     series.forEach(function (p, i) {
@@ -82,6 +92,81 @@ var Charts = (function () {
     if (goal) s += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + y(goal) + '" y2="' + y(goal) + '" class="ref goal"/>' + svgText(W - Rm + 6, y(goal) + 4, '目標 ' + Math.round(goal * 10) / 10, 'start', 'refl');
     return s + '</svg>';
   }
+  // Procedure EPA：每一項 procedure 一列（和三題的 1–5 分分開，不平均、不混算）
+  var EPA_DEF = [['2a', '教師在旁逐步共同操作'], ['2b', '教師在旁必要時協助'], ['3a', '教師事後重點確認'], ['3b', '必要時知會教師確認'], ['4', '獨立執行']];
+  function epaChip(lv, tip) { return '<b class="epa e' + esc(lv) + '"' + (tip ? ' data-tip="' + esc(tip) + '" tabindex="0"' : '') + '>' + esc(lv) + '</b>'; }
+  function procs(list, epa) {
+    var E = epa || EPA_DEF, d = {}; E.forEach(function (x) { d[x[0]] = x[1]; });
+    var h = '<p class="small muted">選填，只有主治有勾的班才有紀錄；等級是「這一項」的信任程度，和三題的 1–5 分分開看。</p>';
+    if (!list || !list.length) return h + '<p class="empty">還沒有 procedure 紀錄。</p>';
+    h += '<div class="scroll"><table class="ptab"><thead><tr><th>Procedure</th><th class="n">次數</th><th>最近</th><th>最高</th><th class="n">主治人數</th><th>歷次（舊 → 新）</th></tr></thead><tbody>' + list.map(function (x) {
+      return '<tr><td class="nm">' + esc(x.name) + '</td><td class="n">' + x.n + '</td><td>' + epaChip(x.last) + '</td><td>' + epaChip(x.best) + '</td><td class="n">' + x.raters + '</td><td class="hist">' +
+        x.list.map(function (l) { return epaChip(l.level, ED.md(l.date) + ' ' + l.code + (l.att ? '・' + l.att : '') + '：' + l.level + ' ' + (d[l.level] || '')); }).join('') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+    return h + '<p class="epa-legend small">' + E.map(function (x) { return epaChip(x[0]) + esc(x[1]); }).join('　') + '</p>';
+  }
+  // 各題：之前的輪訓 → 這一次（空心點＝之前，實心點＝這次）
+  function itemsDelta(H, cur) {
+    var ms = H.months.map(function (m) { return m.month; }), curM = ms.indexOf(cur) >= 0 ? cur : ms[ms.length - 1];
+    var prev = H.months.filter(function (m) { return m.month < curM; }), now0 = H.months.filter(function (m) { return m.month === curM; })[0];
+    var mean = function (recs, code) {
+      var n = 0, t = 0; recs.forEach(function (m) { m.items.forEach(function (it) { if (it.code === code && it.n) { n += it.n; t += it.mean * it.n; } }); });
+      return n ? { mean: Math.round(t / n * 100) / 100, n: n } : null;
+    };
+    var rows = H.items.map(function (it) { return { code: it.code, title: it.title, p: mean(prev, it.code), c: mean(now0 ? [now0] : [], it.code) }; }).filter(function (r) { return r.p || r.c; });
+    var lab = (prev.length ? prev.map(function (m) { return (+m.month.slice(5, 7)) + ' 月'; }).join('、') : '（沒有更早的）') + ' → ' + (+curM.slice(5, 7)) + ' 月';
+    var h = '<p class="small muted">空心點＝之前的輪訓（' + esc(lab.split(' → ')[0]) + '），實心點＝' + esc(ED.monthLabel(curM)) + '；右邊是平均的變化。</p>';
+    if (!rows.length) return h + '<p class="empty">還沒有可以比較的題目。</p>';
+    var nw = narrow(), W = nw ? 360 : 1000, rowH = nw ? 50 : 30, L = nw ? 14 : 230, Rm = nw ? 14 : 190, T = nw ? 16 : 24, Hh = T + rows.length * rowH + 6;
+    var x = function (v) { return L + (v - 1) * (W - L - Rm) / 4; };
+    var s = svgOpen(W, Hh, '各題前後比較');
+    for (var v = 1; v <= 5; v++) s += (nw ? '' : '<line x1="' + x(v) + '" x2="' + x(v) + '" y1="' + (T - 6) + '" y2="' + (Hh - 6) + '" class="grid"/>') + svgText(x(v), T - (nw ? 4 : 10), v, 'middle', 'ax');
+    rows.forEach(function (r, i) {
+      var y0 = T + i * rowH, cy = nw ? y0 + 33 : y0 + rowH / 2, d = r.p && r.c ? Math.round((r.c.mean - r.p.mean) * 10) / 10 : null;
+      var txt = r.p && r.c ? r.p.mean + ' → ' + r.c.mean + (d >= 0.3 ? ' ▲' : d <= -0.3 ? ' ▼' : '') : r.c ? '這次 ' + r.c.mean + '（之前沒評過）' : '之前 ' + r.p.mean + '（這次還沒評）';
+      var title = r.code + ' ' + (r.title.length > (nw ? 13 : 15) ? r.title.slice(0, nw ? 13 : 15) + '…' : r.title);
+      if (nw) { s += svgText(L - 4, y0 + 15, title, 'start', 'lab') + svgText(W - Rm + 4, y0 + 15, txt, 'end', 'lab'); s += '<line x1="' + x(1) + '" x2="' + x(5) + '" y1="' + cy + '" y2="' + cy + '" class="grid"/>'; }
+      else s += svgText(8, cy + 4, title, 'start', 'lab') + svgText(W - Rm + 26, cy + 4, txt, 'start', 'lab');
+      var tip = r.code + ' ' + r.title + '：' + (r.p ? '之前平均 ' + r.p.mean + '（' + r.p.n + ' 筆）' : '之前沒評過') + '；' + (r.c ? '這次平均 ' + r.c.mean + '（' + r.c.n + ' 筆）' : '這次還沒評');
+      s += '<g class="pt dl' + (d >= 0.3 ? ' up' : d <= -0.3 ? ' down' : '') + '" tabindex="0" data-tip="' + esc(tip) + '"><rect x="0" y="' + y0 + '" width="' + W + '" height="' + rowH + '" class="hit"/>' +
+        (r.p && r.c && Math.abs(r.c.mean - r.p.mean) > 0.05 ? '<line x1="' + x(r.p.mean) + '" x2="' + x(r.c.mean) + '" y1="' + cy + '" y2="' + cy + '" class="rng"/>' : '') +
+        (r.p ? '<circle cx="' + x(r.p.mean) + '" cy="' + cy + '" r="6" class="dot hollow"/>' : '') + (r.c ? '<circle cx="' + x(r.c.mean) + '" cy="' + cy + '" r="6" class="dot"/>' : '') + '</g>';
+    });
+    return h + s + '</svg>';
+  }
+  function procLine(list, epa) {
+    if (!list || !list.length) return '';
+    var d = {}; (epa || EPA_DEF).forEach(function (x) { d[x[0]] = x[1]; });
+    return '<p class="fb-proc"><span>Procedure</span>' + list.map(function (p) { return esc(p.name) + ' ' + epaChip(p.level) + '<small>' + esc(d[p.level] || '') + '</small>'; }).join('<br>') + '</p>';
+  }
+  function textsHtml(texts, admin, epa) {
+    return texts.map(function (t) {
+      return '<article class="fb"><div class="fb-h"><b>' + esc(ED.md(t.date)) + ' ' + esc(t.code) + '</b><span>' + esc(t.att) + '</span></div>' + procLine(t.procs, epa) +
+        '<div class="fb-tx">' + (t.good ? '<p><span>做得好</span>' + esc(t.good) + '</p>' : '') + (t.better ? '<p><span>下次可以更好</span>' + esc(t.better) + '</p>' : '') + '</div>' +
+        (admin && (t.flag || t.pdNote) ? '<p class="small warn" style="margin:8px 0 0"><b>🔒 ' + (t.flag ? '需要關注 ' : '') + '</b>' + esc(t.pdNote) + '</p>' : '') + '</article>';
+    }).join('');
+  }
+  // 全部輪訓：每次輪訓的摘要、必問題跨月份趨勢、各題前後比較、procedure、依月份的回饋
+  function history(H, cur, R, opts) {
+    opts = opts || {};
+    var total = H.months.reduce(function (t, m) { return t + m.evals; }, 0);
+    var h = '<div class="card an"><p>' + esc(H.name) + ' 來急診 ' + H.months.length + ' 個月（' + H.months.map(function (m) { return esc(ED.monthLabel(m.month)); }).join('、') + '），共 ' + total + ' 份評量。下面把每次輪訓放在一起看。</p></div>';
+    h += '<div class="scroll"><table class="ad-tb rot"><thead><tr><th>月份</th><th class="n">評量</th><th class="n">必問題平均</th><th class="n">最後一筆</th><th class="n">平均病人數</th><th class="n">PPH</th><th class="n">需要加強</th><th class="n">表現不錯</th><th class="n">Procedure</th></tr></thead><tbody>' +
+      H.months.map(function (m) {
+        var d = function (v) { return v === null || v === undefined ? '—' : v; };
+        return '<tr' + (m.month === cur ? ' class="cur"' : '') + '><td class="nm">' + esc(ED.monthLabel(m.month)) + (m.month === cur ? ' <small>（這次）</small>' : '') + '</td><td class="n">' + m.evals + '</td><td class="n">' + d(m.e0) + '</td><td class="n">' + d(m.e0last) +
+          '</td><td class="n">' + d(m.patAvg) + '</td><td class="n">' + d(m.pph) + '</td><td class="n' + (m.need ? ' warn' : '') + '">' + m.need + '</td><td class="n">' + m.good + '</td><td class="n">' + (m.procN || 0) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    h += '<div class="charts"><section class="chart full"><h3>下一班的監督程度（必問題，跨月份）</h3>' + e0(H.series) + '</section>';
+    h += '<section class="chart full"><h3>各題：之前 → 這次</h3>' + itemsDelta(H, cur) + '</section>';
+    h += '<section class="chart full"><h3>Procedure EPA（全部輪訓）</h3>' + procs(H.procs, R && R.epa) + '</section></div>';
+    h += '<h3>文字回饋（依月份）</h3>';
+    var byM = {}; H.texts.forEach(function (t) { (byM[t.month] = byM[t.month] || []).push(t); });
+    h += Object.keys(byM).sort().reverse().map(function (m) {
+      return '<details class="hmonth"' + (m === cur || !byM[cur] && m === Object.keys(byM).sort().reverse()[0] ? ' open' : '') + '><summary>' + esc(ED.monthLabel(m)) + '（' + byM[m].length + ' 份）</summary>' + textsHtml(byM[m], opts.admin, R && R.epa) + '</details>';
+    }).join('') || '<p class="empty">還沒有文字回饋。</p>';
+    return h;
+  }
   function list(title, cls, arr) { return arr.length ? '<p class="an-h' + (cls ? ' ' + cls : '') + '">' + title + '</p><ul>' + arr.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' : ''; }
   function line(title, arr) { return arr.length ? '<p class="an-h">' + title + '</p><p class="small">' + arr.map(esc).join('、') + '</p>' : ''; }
   // 判讀＋三張圖＋文字回饋
@@ -97,13 +182,9 @@ var Charts = (function () {
     h += '<section class="chart"><h3>每班病人數</h3><p class="small muted">' + (LD.avg !== null && LD.avg !== undefined ? '平均 ' + LD.avg + ' 人／班、PPH ' + LD.pph : '還沒有病人數') +
       (R.target ? '（目標 PPH ' + R.target + '＝每班 ' + Math.round(goal * 10) / 10 + ' 人）' : '') + (LD.missing ? '；' + LD.missing + ' 班病人數待補' : '') + '</p>' + patients(A.patients, goal) + '</section>';
     h += '<section class="chart full"><h3>各題表現</h3><p class="small muted">點＝平均，橫線＝最低到最高，' + (narrow() ? '上面' : '右邊') + '是筆數與判讀。</p>' +
-      items(A.items.filter(function (it) { return it.n || it.rotate || it.fixed; })) + '</section></div>';
-    if (opts.texts !== false) {
-      h += '<h3>文字回饋</h3>' + (A.texts.length ? A.texts.map(function (t) {
-        return '<article class="fb"><div class="fb-h"><b>' + esc(ED.md(t.date)) + ' ' + esc(t.code) + '</b><span>' + esc(t.att) + '</span></div><div class="fb-tx">' + (t.good ? '<p><span>做得好</span>' + esc(t.good) + '</p>' : '') + (t.better ? '<p><span>下次可以更好</span>' + esc(t.better) + '</p>' : '') + '</div>' +
-          (opts.admin && (t.flag || t.pdNote) ? '<p class="small warn" style="margin:8px 0 0"><b>🔒 ' + (t.flag ? '需要關注 ' : '') + '</b>' + esc(t.pdNote) + '</p>' : '') + '</article>';
-      }).join('') : '<p class="empty">還沒有文字回饋。</p>');
-    }
+      items(A.items.filter(function (it) { return it.n || it.rotate || it.fixed; })) + '</section>';
+    h += '<section class="chart full"><h3>Procedure EPA</h3>' + procs(A.procs, R.epa) + '</section></div>';
+    if (opts.texts !== false) h += '<h3>文字回饋</h3>' + (A.texts.length ? textsHtml(A.texts, opts.admin, R.epa) : '<p class="empty">還沒有文字回饋。</p>');
     return h;
   }
   // 滑過／點到圖上的點顯示說明（沒有 #tip 就建一個）
@@ -117,5 +198,5 @@ var Charts = (function () {
     pane.onfocusin = function (e) { var el = e.target.closest ? e.target.closest('[data-tip]') : null; if (!el) return; var r = el.getBoundingClientRect(); show(el, r.left, r.bottom); };
     pane.onfocusout = function () { tip.hidden = true; };
   }
-  return { LV: LV, e0: e0, items: items, patients: patients, analysis: analysis, bindTips: bindTips };
+  return { LV: LV, e0: e0, items: items, patients: patients, analysis: analysis, history: history, procs: procs, epaChip: epaChip, procLine: procLine, bindTips: bindTips };
 })();
