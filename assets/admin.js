@@ -231,6 +231,7 @@
       (F ? '　登入：人事號＋密碼，預設密碼＝分機；沒有分機就還不能登入。自己改過的密碼只存加密結果，管理者也看不到，忘記時用「重設 → 密碼改回預設」。' : '') + '</p>';
     if (F) h += '<details class="card imp"><summary><b>批次貼上</b>（主治、PGY 都可以；從 Excel 複製，第一列是標題，例如「姓名　人事號　分機　Email」）</summary>' +
       '<textarea id="imp" rows="6" placeholder="姓名&#9;分機&#10;王大明&#9;7123&#10;林小華&#9;7456"></textarea><div class="row"><button type="button" class="btn" data-act="import">匯入</button><span class="small muted" id="impmsg"></span></div></details>';
+    if (kind === 'att') h += fellowBox();
     if (kind === 'pgy') {
       var PM = pgyMonthList(), sel = pgyMonthSel();
       h += '<div class="chips pmchips" role="group" aria-label="依月份">' + PM.months.map(function (m) { return '<button type="button" class="chip" data-act="pm" data-v="' + m + '" aria-pressed="' + (sel === m) + '">' + ED.monthLabel(m) + ' <small>' + PM.count[m] + ' 人</small></button>'; }).join('') +
@@ -243,8 +244,10 @@
       (F ? '<th>分機</th><th>Email</th><th class="c">啟用</th><th>登入密碼</th><th>個人頁</th><th></th>' : '') + '</tr></thead><tbody>';
     list.forEach(function (p) {
       var n = esc(p.name), cur = kind === 'pgy' ? (p.title === 'PGY' ? (p.grade || 'PGY1') : p.title) : p.title;
-      h += '<tr data-name="' + n + '"' + ((kind === 'att' && p.title !== '主治') || (kind === 'pgy' && p.title !== 'PGY') ? ' class="dim"' : '') + '><td class="nm">' + n + (p.auto && p.auto !== p.title ? '<br><span class="pill">班表判斷：' + esc(p.auto) + '</span>' : '') + '</td>';
-      h += '<td><select data-f="role">' + (kind === 'att' ? ATT_TITLES : PGY_TITLES).map(function (t) { return '<option' + (t === cur ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></td>';
+      var fel = kind === 'att' && FELLOW_FROM.indexOf(p.auto) >= 0;   // 住院醫師兼主治：可以改回住院醫師
+      h += '<tr data-name="' + n + '"' + ((kind === 'att' && p.title !== '主治') || (kind === 'pgy' && p.title !== 'PGY') ? ' class="dim"' : '') + '><td class="nm">' + n +
+        (fel && p.title === '主治' ? '<br><span class="pill">住院醫師兼主治</span>' : p.auto && p.auto !== p.title ? '<br><span class="pill">班表判斷：' + esc(p.auto) + '</span>' : '') + '</td>';
+      h += '<td><select data-f="role" aria-label="' + n + ' 的身分">' + (kind === 'att' ? ATT_TITLES.concat(fel ? [p.auto] : []) : PGY_TITLES).map(function (t) { return '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + (fel && t === p.auto ? (cur === t ? t + '（目前不當主治）' : '改回' + t) : t) + '</option>'; }).join('') + '</select></td>';
       if (kind === 'pgy') h += '<td class="small" style="white-space:nowrap">' + ((p.months || []).map(function (m) { return (+m.slice(5, 7)) + ' 月'; }).join('、') || '<span class="muted">—</span>') + '</td>';
       h += '<td><input type="text" data-f="pid" value="' + esc(p.pid) + '" style="min-width:90px"></td>';
       if (F) {
@@ -259,6 +262,21 @@
     h += '</tbody></table></div>';
     if (!list.length) h += '<p class="empty">' + (all.length ? '沒有符合的人。' : '還沒有' + (kind === 'att' ? '主治' : ' PGY') + '。上傳班表後會自動加入。') + '</p>';
     view(h);
+  }
+  // 從班表加入主治：住院醫師兼主治（例如兒科大夜的 fellow）
+  var FELLOW_FROM = ['急診住院醫師', '外訓住院醫師'];
+  function fellowBox() {
+    var F = S.fel, h = '<div class="card imp fel"><div class="row" style="justify-content:space-between"><b>從班表加入主治</b>' +
+      '<button type="button" class="btn ghost" data-act="felopen" aria-expanded="' + !!S.felOpen + '">' + (S.felOpen ? '收起' : '住院醫師兼主治（例如 fellow）…') + '</button></div>';
+    if (!S.felOpen) return h + '</div>';
+    if (!F) { if (!S.felBusy) { S.felBusy = 1; adm('fellows', { month: S.felMonth || '' }).then(function (d) { S.fel = d; S.felBusy = 0; S.felMonth = d.month; if (S.tab === 'people') vPeople(); }, function (er) { S.felBusy = 0; ED.toast(er.message); }); } return h + '<p class="muted">讀取班表…</p></div>'; }
+    h += '<p class="small muted">有些資深住院醫師（fellow）會排主治的班，例如兒科大夜。把他改成主治以後：他排的班就當主治的班，同一天同代號的學員會配給他，他也可以登入、評量 PGY。改一次就記住，之後每個月的班表都自動套用；要改回來，在下面的表把身分選「改回住院醫師」。</p>';
+    h += '<div class="row"><label class="fld"><span>從哪個月的班表挑</span>' + monthOpts(F.months, F.month, 'felmonth') + '</label></div>';
+    h += F.list.length ? '<div class="scroll"><table class="ad-tb"><thead><tr><th>姓名</th><th>班表上的身分</th><th>這個月的班</th><th></th></tr></thead><tbody>' + F.list.map(function (c) {
+      return '<tr><td class="nm">' + esc(c.name) + '</td><td class="small">' + esc(c.title) + (c.mirror ? '<br><span class="pill">也排在主治班表</span>' : '') + (c.noAtt ? '<br><span class="pill warnp">' + c.noAtt + ' 班同代號沒有主治</span>' : '') + '</td>' +
+        '<td class="small">' + c.shifts + ' 班：' + esc(c.codes) + '</td><td><button type="button" class="btn ghost" data-act="promote" data-name="' + esc(c.name) + '">改成主治</button></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="empty">這個月的班表上沒有住院醫師可以改。</p>';
+    return h + '</div>';
   }
   function person(name) { return S.B.people.filter(function (p) { return p.name === name; })[0]; }
   function linkOf(p) { return S.B.base + (p.kind === 'att' ? 'att' : 'me') + '/#t=' + p.t; }
@@ -319,8 +337,8 @@
     var L = S.evals.list.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.ts < b.ts ? 1 : -1); });
     var live = L.filter(function (e) { return !e.deleted; });
     var c = function (s) { return live.filter(function (e) { return e.status === s; }).length; };
-    var h = '<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(monthsAll(), m, 'emonth') + '</label><button type="button" class="btn ghost" data-act="csv"' + (L.length ? '' : ' disabled') + '>下載這個月（Excel）</button>' +
-      '<button type="button" class="btn ghost" data-act="year">下載整年（Excel 備份）</button></div>';
+    var h = '<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(monthsAll(), m, 'emonth') + '</label><button type="button" class="btn ghost" data-act="csv"' + (L.length ? '' : ' disabled') + '>下載這個月（Excel）</button></div>';
+    h += acadBox();
     h += '<div class="sum"><div class="hl"><b>' + c('已評') + '</b><span>已評</span></div><div class="late"><b>' + live.filter(function (e) { return e.status === '已評' && e.late; }).length + '</b><span>其中逾時完成</span></div><div><b>' + c('互動太少') + '</b><span>互動太少</span></div><div><b>' + c('PGY未到') + '</b><span>PGY 未到</span></div><div class="bad"><b>' + live.filter(function (e) { return e.flag || e.pdNote; }).length + '</b><span>需要關注／給主持人</span></div></div>';
     if (!L.length) { view(h + '<p class="empty">這個月還沒有評量。</p>'); return; }
     h += '<div class="scroll"><table class="ad-tb"><thead><tr><th>日期</th><th>班別</th><th>PGY</th><th>主治</th><th>狀態</th><th class="n">病人</th><th>分數</th><th>回饋</th><th></th></tr></thead><tbody>';
@@ -334,6 +352,44 @@
         '<button type="button" class="btn ghost sm" data-act="' + (e.deleted ? 'restore' : 'delev') + '" data-v="' + esc(e.id) + '">' + (e.deleted ? '復原' : '刪除') + '</button></td></tr>';
     });
     view(h + '</tbody></table></div>');
+  }
+  // 整個學年度（8 月～隔年 7 月）打包下載；兩個學年度以前的評量可以封存
+  function acadBox() {
+    var Y = S.years;
+    if (!Y) { if (!S.yBusy) { S.yBusy = 1; adm('acadYears').then(function (d) { S.years = d; S.yBusy = 0; if (S.tab === 'evals') vEvals(); }, function (er) { S.yBusy = 0; ED.toast(er.message); }); } return ''; }
+    if (!Y.years.some(function (x) { return String(x.ay) === String(S.ay); })) S.ay = Y.current;
+    var h = '<div class="card acad no-print"><div class="row"><b>整個學年度打包</b><label class="fld"><span>學年度（8 月～隔年 7 月）</span><select data-act="ay" aria-label="學年度">' +
+      Y.years.map(function (x) { return '<option value="' + x.ay + '"' + (String(x.ay) === String(S.ay) ? ' selected' : '') + '>' + esc(x.label) + (x.evals ? '・' + x.evals + ' 份' : '') + '</option>'; }).join('') + '</select></label>' +
+      '<button type="button" class="btn ghost" data-act="acad">下載整個學年度（Excel）</button></div>' +
+      '<p class="small muted">一個檔案裡有：評量紀錄、Procedure、PGY 彙整（各題平均；PGY1 隔年回來當 PGY2 的，會列出其他學年度也來過的月份）、每月補助、補登。只有按下載時才讀資料，平常的操作速度不受影響。</p>';
+    var arc = Y.years.filter(function (x) { return x.canArchive; });
+    h += '<p class="small muted">「評量紀錄」目前 ' + Y.rows + ' 筆（約一個學年度 1,500 筆）。目前和前一個學年度要留著，PGY1 隔年回來時個人評估歷程才看得到前後比較；更早的學年度可以封存到同一份試算表的「評量封存」分頁，網頁會比較快，打包下載時一樣會帶進來。' +
+      (Y.years.some(function (x) { return x.archived; }) ? '已封存：' + Y.years.filter(function (x) { return x.archived; }).map(function (x) { return esc(x.label) + ' ' + x.archived + ' 筆'; }).join('、') + '。' : '') + '</p>';
+    if (arc.length) h += '<div class="row">' + arc.map(function (x) { return '<button type="button" class="btn ghost" data-act="archive" data-v="' + x.ay + '">封存 ' + esc(x.label) + '（' + x.live + ' 筆）</button>'; }).join('') + '</div>';
+    return h + '</div>';
+  }
+  function acadSheets(d) {
+    var r2 = function (x) { return Math.round(x * 100) / 100; };
+    var avg = function (a) { return a.length ? r2(a.reduce(function (t, x) { return t + x; }, 0) / a.length) : ''; };
+    var codes = d.bank.map(function (b) { return b.code; }), fixed = d.bank.filter(function (b) { return b.fixed; }).map(function (b) { return b.code; });
+    var y0 = d.from.slice(0, 7), y1 = d.to.slice(0, 7), lm = function (m) { return (+m.slice(5, 7)) + ' 月'; };
+    var pg = [['PGY', '年級', '人事號', '學校', '這個學年度的月份', '其他學年度也來過', '已評', '其中逾時完成', '互動太少', 'PGY 未到', '必問題平均'].concat(d.bank.map(function (b) { return b.code + ' ' + b.title; })).concat(['Procedure 次數'])];
+    d.pgys.forEach(function (p) {
+      var E = d.evals.filter(function (e) { return e.pgy === p.name && !e.deleted; }), done = E.filter(function (e) { return e.status === '已評'; });
+      var sc = function (c) { return done.map(function (e) { return e.scores[c]; }).filter(Boolean); };
+      var mine = p.months.filter(function (m) { return m >= y0 && m <= y1; }), other = p.months.filter(function (m) { return m < y0 || m > y1; });
+      E.forEach(function (e) { var m = e.date.slice(0, 7); if (mine.indexOf(m) < 0) mine.push(m); });
+      var grade = (done[done.length - 1] || E[E.length - 1] || {}).grade || p.grade;
+      pg.push([p.name, grade, p.pid, p.school, mine.sort().map(lm).join('、'), other.map(function (m) { return ED.monthLabel(m); }).join('、'), done.length,
+        done.filter(function (e) { return e.late; }).length, E.filter(function (e) { return e.status === '互動太少'; }).length, E.filter(function (e) { return e.status === 'PGY未到'; }).length,
+        avg([].concat.apply([], fixed.map(sc)))].concat(codes.map(function (c) { var v = sc(c); return v.length ? avg(v) + '（' + v.length + '）' : ''; }))
+        .concat([done.reduce(function (t, e) { return t + (e.procs || []).length; }, 0)]));
+    });
+    var rp = [['月份', '主治', '人事號', '應評', '已評', '逾時完成', '完成率（%）', '未評', '互動太少', 'PGY 未到', '不列入', '補助份數', '金額']];
+    d.report.forEach(function (m) { m.summary.forEach(function (r) { rp.push([m.month, r.name, r.pid, r.expected, r.done, r.late, r.rate === null ? '' : r.rate, r.missing, r.low, r.absent, r.excluded, r.units, r.amount === null ? '' : r.amount]); }); });
+    var aj = [['日期', '班別', 'PGY', '主治', '類型', '病人數', '原因', '備註', '填寫者', '時間']];
+    d.adj.forEach(function (a) { aj.push([a.date, a.code, a.pgy, a.att, a.type, a.patients === null ? '' : a.patients, a.reason, a.note, a.by, a.ts]); });
+    return [{ name: '評量紀錄', rows: evalRows(d.evals) }, { name: 'Procedure', rows: procRows(d.evals) }, { name: 'PGY 彙整', rows: pg }, { name: '補助（每月）', rows: rp }, { name: '補登', rows: aj }];
   }
   function evalRows(L) {
     var codes = {};
@@ -779,6 +835,16 @@
     if (act === 'tab') { S.tab = v; draw(); }
     else if (act === 'logout') logout();
     else if (act === 'pk') { S.pk = v; vPeople(); }
+    else if (act === 'felopen') { S.felOpen = !S.felOpen; if (!S.felOpen) S.fel = null; vPeople(); }
+    else if (act === 'promote') {
+      var fn = t.getAttribute('data-name');
+      confirmBox('把 ' + fn + ' 改成主治', '他在班表上的班都會當成主治的班：同一天同代號的學員配給他，他也可以登入、評量 PGY。之後每個月都自動套用；要改回來，在人員表把身分選「改回住院醫師」。', '改成主治').then(function (yes) {
+        if (!yes) return;
+        t.disabled = true;
+        adm('promote', { name: fn, month: S.fel ? S.fel.month : '' }).then(function (d) { setBoot(d.boot); S.fel = d.fellows; S.lk = null; vPeople(); ED.toast('已把 ' + fn + ' 改成主治，配對已重算；記得在表裡填他的分機（預設密碼）'); },
+          function (er) { t.disabled = false; ED.toast(er.message); });
+      });
+    }
     else if (act === 'pm') { S.pm = v; vPeople(); }
     else if (act === 'prall') { S.prAll = v === '1' ? S.prSel : ''; vPgy(); }
     else if (act === 'progview') { S.progView = v; vProg(); }
@@ -853,9 +919,15 @@
     } else if (act === 'print') window.print();
     else if (act === 'savebank') saveBank();
     else if (act === 'csv') { var mm = S.evals.month; xlsxDownload('評量紀錄_' + mm + '.xlsx', [{ name: mm, rows: evalRows(S.evals.list) }, { name: 'Procedure', rows: procRows(S.evals.list) }]); }
-    else if (act === 'year') {
-      var y = (S.evalMonth || now()).slice(0, 4);
-      adm('evalsYear', { year: y }).then(function (d) { xlsxDownload('評量紀錄_' + y + '年.xlsx', [{ name: y + '年', rows: evalRows(d.evals) }, { name: 'Procedure', rows: procRows(d.evals) }]); }, function (er) { ED.toast(er.message); });
+    else if (act === 'acad') {
+      var ay = S.ay; t.disabled = true; ED.toast('打包中，資料多時要等十幾秒…');
+      adm('acadPack', { ay: ay }).then(function (d) { t.disabled = false; xlsxDownload('評量_' + (d.ay - 1911) + '學年度.xlsx', acadSheets(d)); }, function (er) { t.disabled = false; ED.toast(er.message); });
+    } else if (act === 'archive') {
+      var yy = S.years.years.filter(function (x) { return String(x.ay) === v; })[0];
+      confirmBox('封存 ' + yy.label, '這個學年度的 ' + yy.live + ' 筆評量會從「評量紀錄」搬到同一份試算表的「評量封存」分頁（不會刪掉）。之後網頁上的月份、進度、PGY 分析就看不到這個學年度；要看請用「下載整個學年度」。建議先下載一份備份。', '封存').then(function (yes) {
+        if (!yes) return;
+        adm('archiveYear', { ay: v }).then(function (d) { S.years = d.years; S.evals = null; vEvals(); ED.toast('已封存 ' + d.result.moved + ' 筆'); }, function (er) { ED.toast(er.message); });
+      });
     } else if (act === 'editev') editEval(v);
     else if (act === 'delev' || act === 'restore') {
       adm(act === 'delev' ? 'deleteEval' : 'restoreEval', { id: v }).then(function () { S.evals = null; S.rep = null; S.pr = null; vEvals(); ED.toast(act === 'delev' ? '已刪除（可復原）' : '已復原'); }, function (er) { ED.toast(er.message); });
@@ -879,9 +951,11 @@
     } else if (act === 'umonth') { S.upload.month = t.value; vSched(); }
     else if (act === 'cmonth') { S.cardMonth = t.value; S.cards = null; vQr(); }
     else if (act === 'emonth') { S.evalMonth = t.value; vEvals(); }
+    else if (act === 'ay') { S.ay = t.value; vEvals(); }
     else if (act === 'repmonth') { S.repMonth = t.value; vReport(); }
     else if (act === 'prmonth') { S.prMonth = t.value; S.prSel = ''; vPgy(); }
     else if (act === 'lkmonth') { S.lkMonth = t.value; S.lk = null; vLookup(); }
+    else if (act === 'felmonth') { S.felMonth = t.value; S.fel = null; vPeople(); }
     else if (act === 'progmonth') { S.progMonth = t.value; S.prog = null; S.end = null; vProg(); }
     else if (act === 'regen' && t.value) {
       var nm = t.closest('tr').getAttribute('data-name'), which = t.value, label = { q: 'QR code', t: '個人連結', pw: '密碼（改回預設）' }[which];
@@ -895,7 +969,7 @@
       args[f] = t.type === 'checkbox' ? t.checked : t.value.trim();
       if (f === 'role') { delete args.role; if (/^PGY[12]$/.test(t.value)) { args.title = 'PGY'; args.grade = t.value; } else args.title = t.value; f = 'title'; }
       t.disabled = true;
-      adm('setPerson', args).then(function (d) { setBoot(d.boot); S.lk = null; vPeople(); ED.toast('已儲存 ' + name + (f === 'title' || f === 'grade' ? '，配對已重算' : '')); },
+      adm('setPerson', args).then(function (d) { setBoot(d.boot); S.lk = null; S.fel = null; vPeople(); ED.toast('已儲存 ' + name + (f === 'title' || f === 'grade' ? '，配對已重算' : '')); },
         function (er) { t.disabled = false; ED.toast(er.message); });
     }
   });

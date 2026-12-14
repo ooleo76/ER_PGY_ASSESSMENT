@@ -503,3 +503,9 @@ a.pc-n:hover{background:var(--wash)}
 details.hmonth{margin:8px 0;border:1px solid var(--rule);border-radius:12px;padding:6px 12px}
 details.hmonth>summary{cursor:pointer;font-weight:700;padding:6px 0}
 @media(max-width:600px){.ptab th:nth-child(4),.ptab td:nth-child(4),.ptab th:nth-child(5),.ptab td:nth-child(5){display:none}.ptab th,.ptab td{padding:6px 5px}}
+
+/* v3.5：學年度打包、從班表加入主治 */
+.acad{margin:6px 0 14px}
+.acad .row{align-items:flex-end;gap:10px}
+.fel{margin:10px 0}
+.fel .row{align-items:center;gap:10px}

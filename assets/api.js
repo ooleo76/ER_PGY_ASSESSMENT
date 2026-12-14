@@ -1,15 +1,16 @@
 /* ED — 每一頁共用：呼叫後台、登入狀態、本機記憶（先顯示上次的資料再更新）、版本標示 */
 var ED = (function () {
   'use strict';
-  var VERSION = 'v3.4.1';
+  var VERSION = 'v3.5.0';
   // 網頁與後台只要前兩碼一樣（v3.4.x）就是同一套介面：只改網頁的小版本（例如 v3.4.1）不用重新部署 Apps Script
   function sameApi(v) { return !!v && String(v).split('.').slice(0, 2).join('.') === VERSION.split('.').slice(0, 2).join('.'); }
   var C = window.CONFIG || {}, PREFIX = 'edfb3.';
   var server = { v: '' };
 
   function store(k, v, session) {
-    var S = session ? window.sessionStorage : window.localStorage;
+    var S;
     try {
+      S = session ? window.sessionStorage : window.localStorage;   // 有些瀏覽器設定連讀取都會出錯
       if (v === undefined) return JSON.parse(S.getItem(PREFIX + k) || 'null');
       if (v === null) S.removeItem(PREFIX + k); else S.setItem(PREFIX + k, JSON.stringify(v));
     } catch (e) { return null; }

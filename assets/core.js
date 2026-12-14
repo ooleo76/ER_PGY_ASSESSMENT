@@ -75,6 +75,8 @@ var EDCore = (function () {
     return '';
   }
   function isNonClinical(code) { return NON_CLINICAL.indexOf(code) >= 0; }
+  // 院外的班：柳營、佳里分院（柳、佳開頭）與外院支援（郭、旗開頭）。只放在個人班表，不配對、不列入帶教分析與無主治檢查
+  function isOffsite(code) { return /^[柳佳郭旗]/.test(String(code || '')); }
   function isTeaching(code) { return TEACHING.indexOf(code) >= 0; }
   function isKnownCode(code) {
     return isNonClinical(code) || isTeaching(code) || !!PERIOD[code];
@@ -423,7 +425,7 @@ var EDCore = (function () {
     var slot = {}, dupSlots = [];
     attendings.forEach(function (a) {
       a.shifts.forEach(function (s) {
-        if (s.d > dim || isNonClinical(s.code)) return;
+        if (s.d > dim || isNonClinical(s.code) || isOffsite(s.code)) return;
         var key = s.d + '|' + s.code;
         (slot[key] = slot[key] || []).push(a.name);
       });
@@ -435,7 +437,7 @@ var EDCore = (function () {
     var pairs = [], unmatched = [];
     trainees.forEach(function (t) {
       t.shifts.forEach(function (s) {
-        if (s.d > dim || isNonClinical(s.code)) return;
+        if (s.d > dim || isNonClinical(s.code) || isOffsite(s.code)) return;
         if (isTeaching(s.code) && !includeTeaching) return;
         var atts = slot[s.d + '|' + s.code] || [];
         var base = {
@@ -471,7 +473,7 @@ var EDCore = (function () {
 
   return {
     normCode: normCode, normName: normName, periodOf: periodOf, kindOf: kindOf,
-    isNonClinical: isNonClinical, isTeaching: isTeaching,
+    isNonClinical: isNonClinical, isTeaching: isTeaching, isOffsite: isOffsite,
     parseMatrix: parseMatrix, parseTransposed: parseTransposed, parseLong: parseLong, parseAny: parseAny,
     buildModel: buildModel, traineeType: traineeType, GROUPS: GROUPS, WEEKDAY: WEEKDAY,
     aliasCode: aliasCode, bankGroup: bankGroup, pickItems: pickItems, hash32: hash32, parseRoster: parseRoster, toYMD: toYMD,

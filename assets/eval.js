@@ -7,6 +7,8 @@
   var MODES = { '已評': '送出回饋', '互動太少': '送出：今天互動太少', 'PGY未到': '送出：PGY 今天沒跟到我' };
   var st = null, ctx = null;
 
+  // 只能評 60 天內的班（和後台一樣）
+  function backDay(iso) { var p = String(iso).split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] - 60)); return d.toISOString().slice(0, 10); }
   function start() {
     if (!ED.ready()) return;
     if (!H.q && !H.self) return ED.fail(root, new Error('請掃 PGY 的 QR code；主治也可以從首頁登入後按「直接評量」。'));
@@ -196,7 +198,7 @@
       h += '<option value="' + esc(x.key) + '"' + (x.key === st.shiftKey ? ' selected' : '') + '>' + esc(x.label + '　' + x.code + ' ' + x.period) + (x.key === ctx.detected ? '（現在這班）' : '') + '</option>';
     });
     h += '<option value="manual"' + (st.shiftKey === 'manual' ? ' selected' : '') + '>班表上沒有／其他日期…</option></select></div>';
-    if (st.shiftKey === 'manual') h += '<div class="ev-row two"><input type="date" data-act="mdate" value="' + esc(st.manual.date) + '" max="' + esc(ctx.today) + '" aria-label="日期"><input type="text" data-act="mcode" value="' + esc(st.manual.code) + '" placeholder="班別代號，例 D" aria-label="班別代號" maxlength="8" autocapitalize="off"></div>';
+    if (st.shiftKey === 'manual') h += '<div class="ev-row two"><input type="date" data-act="mdate" value="' + esc(st.manual.date) + '" min="' + esc(backDay(ctx.today)) + '" max="' + esc(ctx.today) + '" aria-label="日期"><input type="text" data-act="mcode" value="' + esc(st.manual.code) + '" placeholder="班別代號，例 D" aria-label="班別代號" maxlength="8" autocapitalize="off"></div>';
     // 主治
     if (ctx.mode === 'self') h += '<div class="ev-row"><label>評量者</label><div class="who">' + esc(ctx.who.name) + ' <span class="pill">已登入</span></div></div>';
     else {
