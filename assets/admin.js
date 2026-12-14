@@ -85,7 +85,7 @@
   // 每一頁上方：網頁與後台版本不一樣時的提醒（常見：Apps Script 沒有部署新版本）
   function vwarn() {
     var bv = S.B && S.B.version;
-    if (!bv || bv === ED.VERSION) return '';
+    if (!bv || ED.sameApi(bv)) return '';
     var older = bv < ED.VERSION;
     return '<div class="card warnbox vwarn"><b>網頁 ' + esc(ED.VERSION) + '、後台 ' + esc(bv) + '：版本不一樣。</b> ' + (older ?
       '後台還是舊版，部分功能會出現「不認得的管理動作」。請到 Apps Script：「部署 → 管理部署作業」→ 鉛筆 →「版本」選「新版本」→「部署」；並確認 GitHub 的 assets/config.js 填的是這個部署的網址。' :

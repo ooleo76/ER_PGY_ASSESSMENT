@@ -1,7 +1,9 @@
 /* ED — 每一頁共用：呼叫後台、登入狀態、本機記憶（先顯示上次的資料再更新）、版本標示 */
 var ED = (function () {
   'use strict';
-  var VERSION = 'v3.4.0';
+  var VERSION = 'v3.4.1';
+  // 網頁與後台只要前兩碼一樣（v3.4.x）就是同一套介面：只改網頁的小版本（例如 v3.4.1）不用重新部署 Apps Script
+  function sameApi(v) { return !!v && String(v).split('.').slice(0, 2).join('.') === VERSION.split('.').slice(0, 2).join('.'); }
   var C = window.CONFIG || {}, PREFIX = 'edfb3.';
   var server = { v: '' };
 
@@ -100,7 +102,7 @@ var ED = (function () {
       '並確認 GitHub 的 assets/config.js 填的是這個部署的網址。';
   }
   function versionWarn() {
-    return server.v && server.v !== VERSION ? '<div class="card warnbox vwarn"><b>網頁與後台版本不一樣</b>（網頁 ' + esc(VERSION) + '、後台 ' + esc(server.v) + '）。' +
+    return server.v && !sameApi(server.v) ? '<div class="card warnbox vwarn"><b>網頁與後台版本不一樣</b>（網頁 ' + esc(VERSION) + '、後台 ' + esc(server.v) + '）。' +
       (server.v < VERSION ? '後台還是舊版：到 Apps Script「部署 → 管理部署作業」→ 鉛筆 →「版本」選「新版本」→「部署」，並確認 config.js 的網址是這個部署。' : 'GitHub 上的網頁檔案還沒全部更新，請重新上傳後再整理頁面。') + '</div>' : '';
   }
 
@@ -140,7 +142,7 @@ var ED = (function () {
     if (!months || months.length < 2) return '<span>' + esc(monthLabel(cur)) + '</span>';
     return '<select data-act="month" aria-label="月份">' + months.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + monthLabel(m) + '</option>'; }).join('') + '</select>';
   }
-  return { VERSION: VERSION, versionWarn: versionWarn, oldBackend: oldBackend, C: C, server: server, store: store, esc: esc, hash: hash, toast: toast, md: md, monthLabel: monthLabel, hash2: hashParams, hashParams: hashParams, qrSvg: qrSvg,
+  return { VERSION: VERSION, sameApi: sameApi, versionWarn: versionWarn, oldBackend: oldBackend, C: C, server: server, store: store, esc: esc, hash: hash, toast: toast, md: md, monthLabel: monthLabel, hash2: hashParams, hashParams: hashParams, qrSvg: qrSvg,
     badge: badge, status: status, statusLabel: statusLabel, monthChips: monthChips, base: base, header: header, sess: sess, setSess: setSess, clearSess: clearSess, ready: ready, post: post, call: call,
     cacheKey: cacheKey, clearCache: clearCache, putCache: putCache, swr: swr, fail: fail, loading: loading, monthSelect: monthSelect };
 })();

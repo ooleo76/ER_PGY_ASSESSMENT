@@ -22,8 +22,25 @@ var Views = (function () {
   // 主治的月曆＝查班表用：只看班別與一起上班的人，用顏色分職級（評量狀態看列表）
   var RANK = { 'PGY': 'r-pgy', '急診住院醫師': 'r-er', '外訓住院醫師': 'r-ext', '牙科Intern': 'r-dent', 'UGY': 'r-ugy' };
   var RANK_LEGEND = [['r-pgy', 'PGY'], ['r-er', '急診住院醫師'], ['r-ext', '外訓住院醫師'], ['r-dent', '牙科 Intern'], ['r-ugy', 'UGY']];
+  // 班表上自己的班：月曆、圖片、列表都只放這些。評了別班的 PGY（班表外）不算進自己的班表，另外列在列表最下面
+  function ownSched(D) {
+    return D.sched.filter(function (s) { return !s.outside; }).map(function (s) {
+      return s.pgy.some(function (r) { return r.outside; }) ? Object.assign({}, s, { pgy: s.pgy.filter(function (r) { return !r.outside; }) }) : s;
+    });
+  }
+  function outsideSched(D) {
+    var by = {}, list = [];
+    D.sched.forEach(function (s) {
+      var rows = s.outside ? s.pgy : s.pgy.filter(function (r) { return r.outside; });
+      if (!rows.length) return;
+      var k = s.date + '|' + s.code, g = by[k];
+      if (!g) { g = by[k] = { date: s.date, wd: s.wd, code: s.code, period: s.period, clinical: true, outside: true, pgy: [], others: [] }; list.push(g); }
+      rows.forEach(function (r) { g.pgy.push(r); });
+    });
+    return list.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : x.code < y.code ? -1 : 1; });
+  }
   function attLegend(D) {
-    var have = {}; D.sched.forEach(function (s) { if (s.pgy.length) have['r-pgy'] = 1; s.others.forEach(function (o) { have[RANK[o.title] || 'r-ugy'] = 1; }); });
+    var have = {}; ownSched(D).forEach(function (s) { if (s.pgy.length) have['r-pgy'] = 1; s.others.forEach(function (o) { have[RANK[o.title] || 'r-ugy'] = 1; }); });
     return RANK_LEGEND.filter(function (x) { return have[x[0]]; });
   }
   var PGY_LEGEND = [['s-done', '已評'], ['s-late', '逾時完成'], ['s-na', '互動太少／不列入']];
@@ -47,7 +64,7 @@ var Views = (function () {
   }
   function attCells(D) {
     var cells = {};
-    D.sched.forEach(function (s) {
+    ownSched(D).forEach(function (s) {
       var lines = s.pgy.map(function (r) { return { t: r.tr, s: r.label, rank: 'r-pgy', tip: r.label }; })
         .concat(s.others.map(function (o) { return { t: o.tr, s: o.title === 'PGY' ? o.label : '', rank: RANK[o.title] || 'r-ugy', tip: o.label }; }));
       (cells[s.date] = cells[s.date] || []).push({ code: s.code, dim: !s.clinical, lines: lines });
@@ -76,6 +93,17 @@ var Views = (function () {
   }
 
   /* ---------- 主治 ---------- */
+  // 列表的一班：日期、班別、時段；學員一個名字一列（PGY 可以點進去評量或修改）
+  function schedRow(D, s) {
+    var people = s.pgy.map(function (r) {
+      var pat = r.status === '已評' || r.status === '逾期' ? (has(r.patients) ? '<small class="muted">病人 ' + esc(r.patients) + '</small>' : '<span class="pill warnp">病人數待補</span>') : '';
+      var inner = '<span class="pn">' + esc(r.tr) + '<small>（' + esc(r.label) + '）</small></span>' + ED.status(r.status, r.status === '由他人評' ? r.by : r.status === '不列入' ? r.reason : '') + pat;
+      return r.q && r.status !== '未開始' && r.status !== '由他人評' && r.status !== '不列入' ? '<a class="pp" href="' + esc(evalUrl(D, r)) + '">' + inner + '</a>' : '<span class="pp">' + inner + '</span>';
+    }).concat(s.others.map(function (o) { return '<span class="pp oth"><span class="pn">' + esc(o.tr) + '<small>（' + esc(o.label) + '）</small></span></span>'; }));
+    return '<div class="sd' + (s.clinical ? '' : ' dim') + (people.length ? '' : ' none') + (s.date === D.today ? ' today' : '') + '">' +
+      '<div class="sd-d">' + dateCode(s.date, s.wd, s.code, (s.clinical ? '<span class="muted small">' + esc(s.period || '') + '</span>' : '<span class="muted small">非臨床</span>') + (s.outside ? ' <span class="pill">班表外</span>' : '')) + '</div>' +
+      '<div class="sd-p">' + (people.length ? people.join('') : '<span class="muted small">' + (s.clinical ? '沒有學員' : '') + '</span>') + '</div></div>';
+  }
   function att(D, opts) {
     opts = opts || {};
     var S = D.summary, h = '', canFill = !!opts.canFill, done = S.completed !== undefined ? S.completed : S.done + (S.late || 0);
@@ -100,23 +128,16 @@ var Views = (function () {
       }).join('') + '</div>';
     }
     // 整月班表：列表（日期旁邊是班別；學員一個名字一列）或月曆
-    var withT = D.sched.filter(function (s) { return s.pgy.length || s.others.length; }).length, clin = D.sched.filter(function (s) { return s.clinical; }).length;
+    var own = ownSched(D), outs = outsideSched(D), nOut = outs.reduce(function (t, s) { return t + s.pgy.length; }, 0);
+    var withT = own.filter(function (s) { return s.pgy.length || s.others.length; }).length, clin = own.filter(function (s) { return s.clinical; }).length;
     var cal = pref('sched') === 'cal';
-    h += schedHead('我的班表（' + esc(ED.monthLabel(D.month)) + '）', clin + ' 個臨床班，其中 ' + withT + ' 班有帶學員。' + (cal ? '月曆只列班別與一起上班的人；評量狀態請切到「列表」。' : '點 PGY 的名字可以評量或修改。'));
-    if (!D.sched.length) h += '<p class="empty">這個月的班表上沒有你的班。</p>';
+    h += schedHead('我的班表（' + esc(ED.monthLabel(D.month)) + '）', clin + ' 個臨床班，其中 ' + withT + ' 班有帶學員。' + (cal ? '月曆只列班表上自己的班與一起上班的人；評量狀態請切到「列表」。' : '點 PGY 的名字可以評量或修改。'));
+    if (!own.length) h += '<p class="empty">這個月的班表上沒有你的班。</p>';
     else if (cal) h += Cal.grid(D.month, attCells(D), { today: D.today, legend: attLegend(D), big: true });
-    else {
-      h += '<div class="sched">' + D.sched.map(function (s) {
-        var people = s.pgy.map(function (r) {
-          var pat = r.status === '已評' || r.status === '逾期' ? (has(r.patients) ? '<small class="muted">病人 ' + esc(r.patients) + '</small>' : '<span class="pill warnp">病人數待補</span>') : '';
-          var inner = '<span class="pn">' + esc(r.tr) + '<small>（' + esc(r.label) + '）</small></span>' + ED.status(r.status, r.status === '由他人評' ? r.by : r.status === '不列入' ? r.reason : '') + pat;
-          return r.q && r.status !== '未開始' && r.status !== '由他人評' && r.status !== '不列入' ? '<a class="pp" href="' + esc(evalUrl(D, r)) + '">' + inner + '</a>' : '<span class="pp">' + inner + '</span>';
-        }).concat(s.others.map(function (o) { return '<span class="pp oth"><span class="pn">' + esc(o.tr) + '<small>（' + esc(o.label) + '）</small></span></span>'; }));
-        return '<div class="sd' + (s.clinical ? '' : ' dim') + (people.length ? '' : ' none') + (s.date === D.today ? ' today' : '') + '">' +
-          '<div class="sd-d">' + dateCode(s.date, s.wd, s.code, (s.clinical ? '<span class="muted small">' + esc(s.period) + '</span>' : '<span class="muted small">非臨床</span>') + (s.outside ? ' <span class="pill">班表外</span>' : '')) + '</div>' +
-          '<div class="sd-p">' + (people.length ? people.join('') : '<span class="muted small">' + (s.clinical ? '沒有學員' : '') + '</span>') + '</div></div>';
-      }).join('') + '</div>';
-    }
+    else h += '<div class="sched">' + own.map(function (s) { return schedRow(D, s); }).join('') + '</div>';
+    if (nOut) h += cal ? '<p class="small muted outnote">另有 ' + nOut + ' 份班表外的評量（你評了、但班表上不是你的班），不放進月曆；切到「列表」在最下面。</p>' :
+      '<h3>班表外的評量</h3><p class="small muted">你評了、但班表上不是你的班（例如臨時換班、幫忙評）。只列在這裡，不會放進月曆和圖片。</p>' +
+      '<div class="sched outside">' + outs.map(function (s) { return schedRow(D, s); }).join('') + '</div>';
     // 我給的回饋
     h += '<h3>我給的回饋</h3>';
     if (!D.given.length) h += '<p class="empty">這個月還沒有送出評量。</p>';
