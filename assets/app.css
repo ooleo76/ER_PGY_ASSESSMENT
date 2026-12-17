@@ -509,3 +509,7 @@ details.hmonth>summary{cursor:pointer;font-weight:700;padding:6px 0}
 .acad .row{align-items:flex-end;gap:10px}
 .fel{margin:10px 0}
 .fel .row{align-items:center;gap:10px}
+.addpgy .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:8px 0}
+.addpgy .fld{display:flex;flex-direction:column;font-size:.85rem;gap:2px}
+.addpgy .apm{border:1px solid var(--line,#ddd);border-radius:8px;padding:6px 10px;margin:6px 0;display:flex;flex-wrap:wrap;gap:4px 14px}
+.addpgy .chk{font-size:.9rem;white-space:nowrap}

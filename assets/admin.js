@@ -115,6 +115,10 @@
       '<p class="small warn">還沒設定 UGY 排班試算表的網址，請到「設定」填寫。</p>') + '</div>';
     if (full()) h += '<div class="card"><h3 style="margin-top:0">月底清單</h3><p class="small">每月評量期限過後，早上 8 點把上個月「病人數待補」「未評」寄給「設定 → 月底清單寄給」（空白＝計畫主持人）。自動寄信：' +
       (B.monthEndTrigger ? '已開啟' : '<span class="warn">未開啟（試算表選單「急診評量 → 安裝自動排程」，或再按一次「初始化／升級」）</span>') + '。隨時可以到「進度 → 月底清單（補登）」看與補登。</p></div>';
+    if (full()) h += '<div class="card bkcard"><h3 style="margin-top:0">自動備份</h3><p class="small">每月 1 號早上 8 點，把整份試算表複製一份到雲端硬碟「急診教學回饋／備份」（上個月底為止的資料），保留「設定 → 備份保留份數」份。自動備份：' +
+      (!B.autoBackup ? '<span class="warn">關閉（設定「自動備份」）</span>' : B.monthEndTrigger ? '已開啟' : '<span class="warn">未開啟（試算表選單「急診評量 → 安裝自動排程」）</span>') +
+      '。最近一次：' + (B.backup ? esc(B.backup.at) + '　<a href="' + esc(B.backup.url) + '" target="_blank" rel="noopener">' + esc(B.backup.name) + '</a>' : '還沒有') + '</p>' +
+      '<button type="button" class="btn ghost" data-act="backup">現在備份一份</button></div>';
     h += '<div class="card"><h3 style="margin-top:0">網址</h3><p class="small">首頁（主治與 PGY 用人事號登入）：<a href="' + esc(B.base) + '" target="_blank" rel="noopener">' + esc(B.base) + '</a></p>' +
       '<p class="small muted">網頁 ' + esc(ED.VERSION) + '・後台 ' + esc(B.version) + '</p></div>';
     view(h);
@@ -156,6 +160,7 @@
       else {
         h += '<p class="small">主治 ' + c.counts.attendings + ' 位、學員 ' + c.counts.trainees + ' 位（PGY ' + c.counts.pgy + ' 位）、配對 ' + c.counts.pairs + ' 列。</p>';
         if (c.warnings.length) h += '<p class="warn">' + c.warnings.map(esc).join('<br>') + '</p>';
+        if ((c.plannedMissing || []).length) h += '<p class="small warn"><b>預定這個月來、但班表上找不到：</b>' + c.plannedMissing.map(esc).join('、') + '（姓名和班表不一樣，或沒有排班；這個月不列入評量）</p>';
         if (c.reviewNames.length) h += '<p class="small"><b>主治表右側的人，身分請確認：</b>' + c.reviewNames.map(esc).join('、') + '（到「人員」修改職稱）</p>';
         if (c.duplicateSlots.length) h += '<p class="small"><b>同一天同一代號有兩位主治：</b>' + c.duplicateSlots.slice(0, 12).map(function (d) { return esc(d.key.replace('|', '日 ') + '：' + d.names.join('、')); }).join('；') + '</p>';
         h += '<p class="small"><b>找不到同代號主治的學員班（' + c.unmatched.length + '）</b>' + (c.unmatched.length ? '：' + c.unmatched.slice(0, 40).map(function (u) { return esc(ED.md(u.date) + ' ' + u.code + ' ' + u.tr); }).join('、') + (c.unmatched.length > 40 ? '…' : '') : '') + '</p>';
@@ -199,9 +204,11 @@
 
   /* ---------- 人員 ---------- */
   // PGY 依月份分類（依班表；一位 PGY 可能輪兩個月）
+  // PGY 的月份：班表上排到的＋手動新增時填的預定月份
+  function pgyMs(p) { var a = (p.months || []).slice(); (p.planned || []).forEach(function (m) { if (a.indexOf(m) < 0) a.push(m); }); return a.sort(); }
   function pgyMonthList() {
     var c = {}, none = 0;
-    S.B.people.forEach(function (p) { if (p.kind !== 'pgy') return; if (!(p.months || []).length) none++; (p.months || []).forEach(function (m) { c[m] = (c[m] || 0) + 1; }); });
+    S.B.people.forEach(function (p) { if (p.kind !== 'pgy') return; var ms = pgyMs(p); if (!ms.length) none++; ms.forEach(function (m) { c[m] = (c[m] || 0) + 1; }); });
     return { months: Object.keys(c).sort().reverse(), count: c, none: none };
   }
   function pgyMonthSel() {
@@ -213,8 +220,8 @@
     var kind = S.pk === 'pgy' ? 'pgy' : 'att', pm = kind === 'pgy' ? pgyMonthSel() : 'all';
     return S.B.people.filter(function (p) {
       if (p.kind !== kind) return false;
-      if (pm === 'none' && (p.months || []).length) return false;
-      if (pm !== 'all' && pm !== 'none' && (p.months || []).indexOf(pm) < 0) return false;
+      if (pm === 'none' && pgyMs(p).length) return false;
+      if (pm !== 'all' && pm !== 'none' && pgyMs(p).indexOf(pm) < 0) return false;
       return !S.q || p.name.indexOf(S.q) >= 0 || String(p.pid || '').toUpperCase().indexOf(S.q.toUpperCase()) >= 0;
     });
   }
@@ -232,6 +239,16 @@
     if (F) h += '<details class="card imp"><summary><b>批次貼上</b>（主治、PGY 都可以；從 Excel 複製，第一列是標題，例如「姓名　人事號　分機　Email」）</summary>' +
       '<textarea id="imp" rows="6" placeholder="姓名&#9;分機&#10;王大明&#9;7123&#10;林小華&#9;7456"></textarea><div class="row"><button type="button" class="btn" data-act="import">匯入</button><span class="small muted" id="impmsg"></span></div></details>';
     if (kind === 'att') h += fellowBox();
+    if (kind === 'pgy' && F) {
+      var ms = []; for (var mi = 0; mi < 7; mi++) { var y = +now().slice(0, 4), mo = +now().slice(5, 7) - 1 + mi; ms.push((y + Math.floor(mo / 12)) + '-' + ('0' + (mo % 12 + 1)).slice(-2)); }
+      h += '<details class="card imp addpgy"' + (S.addOpen ? ' open' : '') + '><summary><b>手動新增 PGY</b>（班表還沒上傳，先給 QR code）</summary>' +
+        '<p class="small muted">填好就會產生 QR code 與個人連結，「QR 卡片」選那個月就印得到。姓名要和班表上的寫法一樣；實際配對等那個月的班表上傳，班表上沒有他就不列入（資料檢查會提醒）。</p>' +
+        '<div class="row"><label class="fld"><span>姓名</span><input id="ap-name" maxlength="20" required></label><label class="fld"><span>年級</span><select id="ap-grade"><option>PGY1</option><option>PGY2</option></select></label>' +
+        '<label class="fld"><span>人事號</span><input id="ap-pid" style="width:110px"></label><label class="fld"><span>分機（預設密碼）</span><input id="ap-ext" inputmode="numeric" style="width:90px"></label>' +
+        '<label class="fld"><span>Email</span><input id="ap-email" type="email" style="min-width:180px"></label><label class="fld"><span>學校</span><input id="ap-school" style="width:110px"></label></div>' +
+        '<fieldset class="apm"><legend class="small">要來的月份（可以多選）</legend>' + ms.map(function (m) { return '<label class="chk"><input type="checkbox" name="ap-m" value="' + m + '"> ' + ED.monthLabel(m) + '</label>'; }).join('') + '</fieldset>' +
+        '<div class="row"><button type="button" class="btn" data-act="addpgy">新增</button></div></details>';
+    }
     if (kind === 'pgy') {
       var PM = pgyMonthList(), sel = pgyMonthSel();
       h += '<div class="chips pmchips" role="group" aria-label="依月份">' + PM.months.map(function (m) { return '<button type="button" class="chip" data-act="pm" data-v="' + m + '" aria-pressed="' + (sel === m) + '">' + ED.monthLabel(m) + ' <small>' + PM.count[m] + ' 人</small></button>'; }).join('') +
@@ -248,7 +265,7 @@
       h += '<tr data-name="' + n + '"' + ((kind === 'att' && p.title !== '主治') || (kind === 'pgy' && p.title !== 'PGY') ? ' class="dim"' : '') + '><td class="nm">' + n +
         (fel && p.title === '主治' ? '<br><span class="pill">住院醫師兼主治</span>' : p.auto && p.auto !== p.title ? '<br><span class="pill">班表判斷：' + esc(p.auto) + '</span>' : '') + '</td>';
       h += '<td><select data-f="role" aria-label="' + n + ' 的身分">' + (kind === 'att' ? ATT_TITLES.concat(fel ? [p.auto] : []) : PGY_TITLES).map(function (t) { return '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + (fel && t === p.auto ? (cur === t ? t + '（目前不當主治）' : '改回' + t) : t) + '</option>'; }).join('') + '</select></td>';
-      if (kind === 'pgy') h += '<td class="small" style="white-space:nowrap">' + ((p.months || []).map(function (m) { return (+m.slice(5, 7)) + ' 月'; }).join('、') || '<span class="muted">—</span>') + '</td>';
+      if (kind === 'pgy') h += '<td class="small" style="white-space:nowrap">' + (pgyMs(p).map(function (m) { var pl = (p.months || []).indexOf(m) < 0; return (+m.slice(5, 7)) + ' 月' + (pl ? '<span class="muted">（預定' + (m <= now() ? '，班表上沒有' : '') + '）</span>' : ''); }).join('、') || '<span class="muted">—</span>') + '</td>';
       h += '<td><input type="text" data-f="pid" value="' + esc(p.pid) + '" style="min-width:90px"></td>';
       if (F) {
         h += '<td><input type="text" data-f="ext" value="' + esc(p.ext) + '" inputmode="numeric" style="width:76px"></td><td><input type="email" data-f="email" value="' + esc(p.email) + '" style="min-width:170px"></td><td class="c"><input type="checkbox" data-f="active"' + (p.active ? ' checked' : '') + ' aria-label="啟用"></td>';
@@ -296,12 +313,14 @@
   /* ---------- QR 卡片 ---------- */
   function vQr() {
     var m = S.cardMonth || now(), list = monthsAll();
+    S.B.people.forEach(function (p) { (p.planned || []).forEach(function (x) { if (list.indexOf(x) < 0) list.push(x); }); });   // 手動新增的預定月份也能先印
+    list.sort().reverse();
     var h = '<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(list, m, 'cmonth') + '</label><button type="button" class="btn" data-act="cards">產生這個月所有 PGY 的 QR 卡片</button>' +
       (S.cards ? '<button type="button" class="btn ghost" data-act="print">列印</button>' : '') + '</div><p class="small muted no-print">每位 PGY 一張，掃描後直接打開他的評量表（不用通行密碼；送出時要主治密碼）。PGY 的個人頁也有同一個 QR code。重設 QR code（人員頁）後舊卡片就失效。</p>';
     if (S.cards) {
-      if (!S.cards.cards.length) h += '<p class="empty">' + ED.monthLabel(S.cards.month) + '班表上沒有 PGY。</p>';
+      if (!S.cards.cards.length) h += '<p class="empty">' + ED.monthLabel(S.cards.month) + '班表上沒有 PGY，也沒有預定這個月來的 PGY（可以在「人員 → PGY → 手動新增 PGY」先加）。</p>';
       h += '<div class="ad-cards">' + S.cards.cards.map(function (c) {
-        return '<div class="ad-card"><div class="ad-cn">' + esc(c.name) + '</div><div class="pid">' + (c.pid ? '人事號 ' + esc(c.pid) + '・' : '<span class="nopid">人事號未填・</span>') + esc(c.grade || 'PGY') + '</div>' + ED.qrSvg(c.url) + '<div class="hint">主治掃描 → 填寫教學回饋</div></div>';
+        return '<div class="ad-card"><div class="ad-cn">' + esc(c.name) + '</div><div class="pid">' + (c.pid ? '人事號 ' + esc(c.pid) + '・' : '<span class="nopid">人事號未填・</span>') + esc(c.grade || 'PGY') + '</div>' + ED.qrSvg(c.url) + '<div class="hint">主治掃描 → 填寫教學回饋</div>' + (c.planned ? '<div class="small muted no-print">預定（班表還沒排到）</div>' : '') + '</div>';
       }).join('') + '</div>';
     }
     view(h);
@@ -491,7 +510,7 @@
     if (S.progTodo) names = names.filter(function (n) { return stat[n].miss || stat[n].fill; });
     names.sort(function (a, b) { return byAtt ? a.localeCompare(b, 'zh-Hant') : ((G[a][0].grade < G[b][0].grade ? 1 : G[a][0].grade > G[b][0].grade ? -1 : 0) || a.localeCompare(b, 'zh-Hant')); });
     var h = progBar(m, R.months.indexOf(m) >= 0 ? R.months : [m].concat(R.months));
-    h += '<p class="small muted">每一格是一班（有帶 PGY 的班），點一下可以補病人數或標示不列入：數字＝已評、當班病人數（<b class="p-late-t">橘色</b>＝下班超過 ' + R.deadline + ' 小時才評，一樣算完成）；<b>?</b>＝已評但病人數待補；<b>✗</b>＝下班超過 ' + R.deadline + ' 小時還沒評；<b>…</b>＝還在期限內；<b>免</b>＝請假、換班，不列入。PPH＝平均每班病人數 ÷ ' + R.hours + ' 小時' +
+    h += '<p class="small muted">每一格是一班（有帶 PGY 的班），點一下可以補病人數或標示不列入：數字＝已評、當班病人數（<b class="p-late-t">橘色</b>＝超過評量期限（' + esc(R.deadline) + '）才評，一樣算完成）；<b>?</b>＝已評但病人數待補；<b>✗</b>＝超過評量期限還沒評；<b>…</b>＝還在期限內；<b>免</b>＝請假、換班，不列入。PPH＝平均每班病人數 ÷ ' + R.hours + ' 小時' +
       (R.target ? '，目標 ' + R.target : '') + '（「設定」可改）。</p>';
     h += '<div class="p-legend small">' + ['done', 'late', 'fill', 'miss', 'wait', 'ex', 'na'].concat(byAtt ? [] : ['none']).map(function (k) { return '<span><i class="pc ' + PS[k][0] + '">' + (k === 'done' || k === 'late' ? '12' : PS[k][1]) + '</i>' + PS[k][2] + '</span>'; }).join('') + '</div>';
     if (!names.length) { view(h + '<p class="empty">' + (S.progTodo ? '沒有待補的班。' : '這個月沒有帶 PGY 的班。') + '</p>'); return; }
@@ -590,7 +609,7 @@
     }
     var R = S.end, mlist = R.months.indexOf(m) >= 0 ? R.months : [m].concat(R.months);
     var h = progBar(m, mlist);
-    h += '<div class="card endinfo"><p style="margin:0">' + (R.complete ? '這個月每一班的評量期限（下班後 ' + R.deadline + ' 小時）都已經過了，清單是最後結果。' : '這個月還有班在評量期限內' + (R.lastDue ? '（最後一班的期限 ' + esc(ED.md(R.lastDue.slice(0, 10)) + ' ' + R.lastDue.slice(11)) + '）' : '') + '，清單還會變。') +
+    h += '<div class="card endinfo"><p style="margin:0">' + (R.complete ? '這個月每一班的評量期限（' + esc(R.deadline) + '）都已經過了，清單是最後結果。' : '這個月還有班在評量期限內' + (R.lastDue ? '（最後一班的期限 ' + esc(ED.md(R.lastDue.slice(0, 10)) + ' ' + R.lastDue.slice(11)) + '）' : '') + '，清單還會變。') +
       '每月期限都過了以後，系統會在早上 8 點把上個月的清單寄給「設定」的「月底清單寄給」（空白＝計畫主持人）' + (S.B.monthEndTrigger ? '' : '<b class="warn">；自動寄信還沒開啟：試算表選單「急診評量 → 安裝自動排程」</b>') + '。</p>' +
       '<div class="row" style="margin-top:10px"><button type="button" class="btn ghost" data-act="endmail">現在把這個月的清單寄出</button><button type="button" class="btn ghost" data-act="endcopy">複製清單</button>' +
       '<button type="button" class="btn ghost" data-act="endxlsx">下載 Excel</button></div><p class="small muted" style="margin:8px 0 0">Excel 的「病人數待補」最後一欄填好病人數後，整張複製貼到下面的「從 Excel 貼上」就能一次補登。</p></div>';
@@ -607,7 +626,7 @@
       }).join('') + '</tbody></table></div><div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="endsave">儲存填好的病人數</button><span class="small muted">空白的列不會動。</span></div>';
     }
     // 二、未評
-    h += '<h3>二、未評（' + R.missing.length + ' 筆）' + (R.pending || R.upcoming ? '<small class="muted">　另有' + (R.pending ? ' ' + R.pending + ' 筆還在期限內' : '') + (R.upcoming ? (R.pending ? '、' : ' ') + R.upcoming + ' 筆還沒到' : '') + '</small>' : '') + '</h3><p class="small muted">下班超過 ' + R.deadline + ' 小時還沒評。如果是臨時請假或換班，選原因後按「不列入」：不算應評、不列入補助與完成率；之後可以恢復。</p>';
+    h += '<h3>二、未評（' + R.missing.length + ' 筆）' + (R.pending || R.upcoming ? '<small class="muted">　另有' + (R.pending ? ' ' + R.pending + ' 筆還在期限內' : '') + (R.upcoming ? (R.pending ? '、' : ' ') + R.upcoming + ' 筆還沒到' : '') + '</small>' : '') + '</h3><p class="small muted">超過評量期限（' + esc(R.deadline) + '）還沒評。如果是臨時請假或換班，選原因後按「不列入」：不算應評、不列入補助與完成率；之後可以恢復。</p>';
     if (!R.missing.length) h += '<p class="empty">沒有未評的班。</p>';
     else h += '<div class="scroll"><table class="ad-tb endtb"><thead><tr><th>日期・班別</th><th>主治</th><th>PGY</th><th>原因</th><th>備註</th><th></th></tr></thead><tbody>' + R.missing.map(function (x, i) {
       return '<tr><td style="white-space:nowrap">' + dcode(x.date, x.wd, x.code) + '</td><td class="nm">' + esc(x.att) + '</td><td>' + esc(x.pgy) + ' <small class="muted">' + esc(x.grade || '') + '</small></td>' +
@@ -684,8 +703,8 @@
     var tot = { shifts: 0, expected: 0, done: 0, late: 0, completed: 0, missing: 0, pending: 0, low: 0, absent: 0, byOther: 0, excluded: 0, outside: 0, units: 0, amount: 0, patients: 0, patShifts: 0 };
     rows.forEach(function (r) { Object.keys(tot).forEach(function (k) { tot[k] += r[k] || 0; }); });
     var h = '<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(monthsAll(), m, 'repmonth') + '</label><button type="button" class="btn" data-act="repxlsx"' + (rows.length ? '' : ' disabled') + '>下載 Excel（彙總＋逐筆明細）</button></div>';
-    h += '<p class="small">' + (R.lateCounts ? '補助份數＝完成的 PGY 評量（含下班 ' + R.deadline + ' 小時後才送出的「逾時完成」，表中以<b class="p-late-t">橘色</b>另列）' :
-      '補助份數＝下班後 ' + R.deadline + ' 小時內送出的 PGY 評量（「設定」的「補助：逾期也算」目前是「否」）') + (R.perUnit !== null ? '；每份 ' + R.perUnit + ' 元' : '；每份金額沒有設定（「設定」可填）') +
+    h += '<p class="small">' + (R.lateCounts ? '補助份數＝完成的 PGY 評量（含超過評量期限（' + esc(R.deadline) + '）才送出的「逾時完成」，表中以<b class="p-late-t">橘色</b>另列）' :
+      '補助份數＝評量期限（' + esc(R.deadline) + '）內送出的 PGY 評量（「設定」的「補助：逾期也算」目前是「否」）') + (R.perUnit !== null ? '；每份 ' + R.perUnit + ' 元' : '；每份金額沒有設定（「設定」可填）') +
       '。「互動太少」不算完成；PGY 沒跟到、同一班已由別的主治評過、或請假換班（月底清單標示「不列入」），不列入應評。</p>';
     if (!rows.length) { view(h + '<p class="empty">這個月沒有帶 PGY 的班。</p>'); return; }
     var cols = [['name', '主治'], ['shifts', '帶 PGY 班數'], ['expected', '應評'], ['completed', '完成'], ['late', '其中逾時完成'], ['missing', '未評'], ['pending', '待評'], ['low', '互動太少'], ['absent', 'PGY 未到'], ['byOther', '由他人評'], ['excluded', '不列入'], ['outside', '班表外'], ['rate', '完成率'], ['units', '補助份數']]
@@ -716,7 +735,7 @@
     var det = [['主治', '日期', '星期', '班別', '時段', 'PGY', '年級', '狀態', '由誰評', '不列入原因', '班表外', '算補助', '病人數', '病人數來源', 'PPH', '送出時間']].concat(R.details.map(function (d) {
       return [d.att, d.date, d.wd, d.code, d.period, d.pgy, d.grade, ED.statusLabel(d.status), d.by, d.reason || '', d.outside ? '是' : '', d.counts ? '是' : '', d.patients === null ? '' : d.patients, d.src || '', d.pph === null ? '' : d.pph, d.ts];
     }));
-    var note = [['說明'], ['月份：' + R.month], [R.lateCounts ? '補助份數＝完成的 PGY 評量（含下班 ' + R.deadline + ' 小時後才送出的「逾時完成」）' : '補助份數＝下班後 ' + R.deadline + ' 小時內送出的 PGY 評量（設定「補助：逾期也算」＝否）'], ['「互動太少」不算完成；「PGY 未到」「由他人評」「不列入」（請假、換班）不列入應評'], ['PPH＝病人數 ÷ 每班 ' + R.hours + ' 小時（設定「PPH：每班計算時數」）'], ['匯出時間：' + new Date().toLocaleString('zh-TW')]];
+    var note = [['說明'], ['月份：' + R.month], [R.lateCounts ? '補助份數＝完成的 PGY 評量（含超過評量期限（' + R.deadline + '）才送出的「逾時完成」）' : '補助份數＝評量期限（' + R.deadline + '）內送出的 PGY 評量（設定「補助：逾期也算」＝否）'], ['「互動太少」不算完成；「PGY 未到」「由他人評」「不列入」（請假、換班）不列入應評'], ['PPH＝病人數 ÷ 每班 ' + R.hours + ' 小時（設定「PPH：每班計算時數」）'], ['匯出時間：' + new Date().toLocaleString('zh-TW')]];
     xlsxDownload('補助_' + R.month + '.xlsx', [{ name: '主治彙總', rows: sum }, { name: '逐筆明細', rows: det }, { name: '說明', rows: note }]);
   }
 
@@ -835,6 +854,20 @@
     if (act === 'tab') { S.tab = v; draw(); }
     else if (act === 'logout') logout();
     else if (act === 'pk') { S.pk = v; vPeople(); }
+    else if (act === 'backup') {
+      t.disabled = true; ED.toast('備份中…');
+      adm('backup').then(function (d) { setBoot(d.boot); vHome(); ED.toast('已備份：' + d.backup.name); }, function (er) { t.disabled = false; ED.toast(er.message); });
+    }
+    else if (act === 'addpgy') {
+      var gv = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
+      var mm = Array.prototype.map.call(document.querySelectorAll('input[name="ap-m"]:checked'), function (x) { return x.value; });
+      if (!gv('ap-name')) { ED.toast('請填姓名'); return; }
+      if (!mm.length) { ED.toast('請選要來的月份'); return; }
+      t.disabled = true;
+      adm('addPgy', { name: gv('ap-name'), grade: gv('ap-grade'), pid: gv('ap-pid'), ext: gv('ap-ext'), email: gv('ap-email'), school: gv('ap-school'), months: mm }).then(function (d) {
+        setBoot(d.boot); S.addOpen = true; S.pm = mm[0]; S.cardMonth = mm[0]; S.cards = null; vPeople(); ED.toast(d.message);
+      }, function (er) { t.disabled = false; ED.toast(er.message); });
+    }
     else if (act === 'felopen') { S.felOpen = !S.felOpen; if (!S.felOpen) S.fel = null; vPeople(); }
     else if (act === 'promote') {
       var fn = t.getAttribute('data-name');
