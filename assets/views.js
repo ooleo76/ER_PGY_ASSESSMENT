@@ -123,13 +123,13 @@ var Views = (function () {
       '<div><b>' + S.pending + '</b><span>待評</span></div>' + ((D.fill || []).length ? '<div class="bad"><b>' + D.fill.length + '</b><span>病人數待補</span></div>' : '') +
       (S.low ? '<div><b>' + S.low + '</b><span>互動太少</span></div>' : '') + (S.excluded ? '<div><b>' + S.excluded + '</b><span>不列入</span></div>' : '') + '</div>';
     h += '<p class="small muted">評量期限是' + esc(D.cfg.deadline) + '；超過才送出的評量標示「逾時完成」（橘色），一樣算完成。PGY 沒跟到你、同一班已由別的主治評過、或請假換班（標示「不列入」），不算在應評裡。</p>';
-    if (D.todo.length) {
-      h += '<h3>需要評的 PGY</h3><div class="list">' + D.todo.map(function (r) {
-        return '<div class="li"><div class="t">' + dateCode(r.date, r.wd, r.code) + '　' + esc(r.tr) + '<small class="muted">（' + esc(r.label) + '）</small></div>' +
-          '<div class="m">' + ED.status(r.status) + (r.status === '待評' && r.due ? ' 期限 ' + esc(r.due.slice(5).replace('-', '/')) : '') + '</div>' +
-          '<div class="act"><a class="btn" href="' + esc(evalUrl(D, r)) + '">評量</a></div></div>';
-      }).join('') + '</div>';
-    }
+    var todoLi = function (r) {
+      return '<div class="li"><div class="t">' + dateCode(r.date, r.wd, r.code) + '　' + esc(r.tr) + '<small class="muted">（' + esc(r.label) + '）</small></div>' +
+        '<div class="m">' + ED.status(r.status) + (r.status === '待評' && r.due ? ' 期限 ' + esc(r.due.slice(5).replace('-', '/')) : '') + '</div>' +
+        '<div class="act"><a class="btn" href="' + esc(evalUrl(D, r)) + '">評量</a></div></div>';
+    };
+    if ((D.prevTodo || []).length) h += '<h3>上個月還沒評的 PGY</h3><p class="small muted">' + esc(ED.monthLabel(D.prevMonth)) + '的班，期限快到了。</p><div class="list prevtodo">' + D.prevTodo.map(todoLi).join('') + '</div>';
+    if (D.todo.length) h += '<h3>需要評的 PGY</h3><div class="list">' + D.todo.map(todoLi).join('') + '</div>';
     if ((D.fill || []).length) {
       h += '<h3>病人數待補</h3><p class="small muted">送出時勾了「之後再補」的班。補病人數沒有時間限制。</p><div class="list">' + D.fill.map(function (f) {
         return '<div class="li"><div class="t">' + dateCode(f.date, f.wd, f.code) + '　' + esc(f.pgy) + '</div><div class="act">' +

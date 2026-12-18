@@ -71,6 +71,7 @@
     var tabs = tabsOf();
     if (!tabs.some(function (t) { return t[0] === S.tab; })) S.tab = tabs[0][0];
   }
+  function setBootQuiet() { adm('boot').then(function (b) { setBoot(b); pane(); }, function () { /* 讀不到就算了 */ }); }   // 失敗後重讀狀態（例如 UGY 同步失敗的提醒）
   function tabsOf() { return S.role === '總醫師' ? CHIEF_TABS : FULL_TABS; }
   function full() { return S.role !== '總醫師'; }
 
@@ -111,7 +112,7 @@
     var noExt = B.people.filter(function (p) { return (p.title === '主治' || p.title === 'PGY') && p.active && !p.canLogin; });
     if (full() && noExt.length) h += '<div class="card">還有 <b>' + noExt.filter(function (p) { return p.kind === 'att'; }).length + '</b> 位主治、<b>' + noExt.filter(function (p) { return p.kind === 'pgy'; }).length +
       '</b> 位 PGY 沒有登記分機，還不能登入（預設密碼＝分機）。到「人員」用「批次貼上」一次補齊。</div>';
-    h += '<div class="card"><h3 style="margin-top:0">UGY 班表同步</h3>' + (B.ugy.set ? '<p class="small">最後同步：' + esc(B.ugy.last || '還沒同步') + '　每小時自動同步：' + (B.ugy.trigger ? '已開啟' : '<span class="warn">未開啟（試算表選單「急診評量 → 安裝自動排程」）</span>') + '</p><button type="button" class="btn" data-act="sync">立即同步</button>' :
+    h += '<div class="card"><h3 style="margin-top:0">UGY 班表同步</h3>' + (B.ugy.set ? '<p class="small">最後同步：' + esc(B.ugy.last || '還沒同步') + '　每小時自動同步：' + (B.ugy.trigger ? '已開啟' : '<span class="warn">未開啟（試算表選單「急診評量 → 安裝自動排程」）</span>') + '</p>' + ugyStatusHtml(false) + '<button type="button" class="btn" data-act="sync">立即同步</button>' :
       '<p class="small warn">還沒設定 UGY 排班試算表的網址，請到「設定」填寫。</p>') + '</div>';
     if (full()) h += '<div class="card"><h3 style="margin-top:0">月底清單</h3><p class="small">每月評量期限過後，早上 8 點把上個月「病人數待補」「未評」寄給「設定 → 月底清單寄給」（空白＝計畫主持人）。自動寄信：' +
       (B.monthEndTrigger ? '已開啟' : '<span class="warn">未開啟（試算表選單「急診評量 → 安裝自動排程」，或再按一次「初始化／升級」）</span>') + '。隨時可以到「進度 → 月底清單（補登）」看與補登。</p></div>';
@@ -125,10 +126,32 @@
   }
 
   /* ---------- 班表 ---------- */
+  // UGY 同步狀態：失敗（保留原本的資料）、變動太大先不更新的月份、手動上傳的月份
+  function ugyStatusHtml(withBtn) {
+    var U = S.B.ugy || {}, h = '';
+    if (U.err) h += '<p class="small warn"><b>同步失敗，UGY 班表維持上次的資料。</b>' + esc(U.err.msg) + '（' + esc(U.err.at) + (U.err.since && U.err.since !== U.err.at ? '；' + esc(U.err.since) + ' 起' : '') + '）</p>';
+    (U.held || []).forEach(function (x) {
+      h += '<p class="small warn"><b>' + ED.monthLabel(x.month) + '試算表的資料變動太大，先不更新：</b>' + esc(x.msg) + '。可能有人誤刪；確認試算表沒問題再更新。' +
+        (withBtn ? ' <button type="button" class="btn ghost sm" data-act="ugyforce" data-v="' + x.month + '">確認無誤，仍要更新</button>' : '') + '</p>';
+    });
+    var man = Object.keys(U.manual || {}).sort();
+    if (man.length) h += '<p class="small muted">手動上傳、不自動同步：' + man.map(ED.monthLabel).join('、') + '</p>';
+    return h;
+  }
   function vSched() {
     var B = S.B, u = S.upload, h = '<section class="card"><h3 style="margin-top:0">上傳總班表</h3><p class="small muted">主治＋住院醫師班表（同一個 xlsx，兩張工作表）。同一個月再上傳會取代舊的；原檔另存一份到雲端硬碟。UGY 班表平常從 Google 試算表自動同步，必要時也可以在這裡上傳 xlsx。</p>';
-    h += '<div class="row"><label class="fld"><span>檔案</span><input type="file" data-act="file" accept=".xlsx,.xls,.xlsm"></label><label class="fld"><span>類型</span><select data-act="kind"><option value="auto">自動判斷</option><option value="UGY">UGY／牙科 intern 班表</option></select></label></div>';
+    h += '<div class="row"><label class="fld"><span>檔案</span><input type="file" data-act="file" accept=".xlsx,.xls,.xlsm"></label><label class="fld"><span>類型</span><select data-act="kind"><option value="auto">自動判斷</option><option value="UGY"' + (S.upKind === 'UGY' ? ' selected' : '') + '>UGY／牙科 intern 班表</option></select></label></div>';
     if (u && u.error) h += '<p class="warn">' + esc(u.error) + '</p>';
+    else if (u && u.ugyOnly) {
+      h += '<div style="margin-top:12px" class="ugyup"><b>' + esc(u.fileName) + '</b>（UGY／牙科 intern 班表）' +
+        '<p class="small muted">勾選要上傳的月份。手動上傳的月份之後不會被 UGY 試算表的自動同步蓋掉；要改回自動同步，在下面「已存的班表」按「改回自動同步」。</p><div class="ugym">' +
+        u.ugy.map(function (x, i) {
+          var ex = B.months.filter(function (m) { return m.month === x.month; })[0], has = ex && ex.kinds.UGY;
+          var n = x.parsed.people.filter(function (p) { return p.shifts.length; }).length, sc = x.parsed.people.reduce(function (s, p) { return s + p.shifts.length; }, 0);
+          return '<label class="chk"><input type="checkbox" data-ugym="' + i + '"' + (x.on ? ' checked' : '') + '> ' + ED.monthLabel(x.month) + '　<span class="small muted">' + n + ' 人、' + sc + ' 個班</span>' + (has ? '　<span class="small warn">會取代目前的 UGY 班表</span>' : '') + '</label>';
+        }).join('') + '</div>' + (u.roster.length ? '<p class="small muted">名單：' + u.roster.length + ' 人（用來補 Email、學校）</p>' : '') +
+        '<div class="row"><button type="button" class="btn" data-act="uploadugy"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '上傳中…' : '上傳 UGY 班表') + '</button></div></div>';
+    }
     else if (u) {
       var opts = []; for (var k = -2; k <= 2; k++) { var d = new Date(+u.month.slice(0, 4), +u.month.slice(5, 7) - 1 + k, 1); opts.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)); }
       var ex = B.months.filter(function (m) { return m.month === u.month; })[0], rep = ex ? u.items.filter(function (it) { return ex.kinds[it.kind]; }).map(function (it) { return KINDS[it.kind]; }) : [];
@@ -141,14 +164,17 @@
         (rep.length ? '<p class="small warn">' + ED.monthLabel(u.month) + '已經有' + esc(rep.join('、')) + '班表，上傳會取代。</p>' : '') + '</div>';
     }
     h += '</section>';
-    h += '<section class="card"><h3 style="margin-top:0">UGY 排班試算表</h3>' + (B.ugy.set ? '<p class="small">最後同步：' + esc(B.ugy.last || '還沒同步') + (B.ugy.trigger ? '・每小時自動同步' : '') + '</p><button type="button" class="btn ghost" data-act="sync"' + (S.busy ? ' disabled' : '') + '>立即同步</button>' :
-      '<p class="small warn">還沒設定試算表網址' + (full() ? '，請到「設定」填寫「UGY試算表」。' : '，請計畫主持人設定。') + '</p>') + '</section>';
+    h += '<section class="card"><h3 style="margin-top:0">UGY 排班試算表</h3>' + (B.ugy.set ? '<p class="small">最後同步：' + esc(B.ugy.last || '還沒同步') + (B.ugy.trigger ? '・每小時自動同步' : '') + '</p>' + ugyStatusHtml(true) + '<button type="button" class="btn ghost" data-act="sync"' + (S.busy ? ' disabled' : '') + '>立即同步</button>' :
+      '<p class="small warn">還沒設定試算表網址' + (full() ? '，請到「設定」填寫「UGY試算表」。' : '，請計畫主持人設定。') + '</p><p class="small muted">沒有試算表也可以：在上面選 UGY 班表的 xlsx 上傳。</p>') + '</section>';
+    h += '<section class="card"><h3 style="margin-top:0">排班分配檢視（網頁版）</h3><p class="small muted">排班時用：每位主治帶到各類學員的天數、需要調整的班（無主治、帶 3 位以上、帶 2 位而同時段有主治沒帶）與分布建議。選的班表只在瀏覽器裡讀取，不上傳也不儲存，關掉後要重新選檔。</p><a class="btn ghost" href="../alloc/" target="_blank" rel="noopener">開啟排班分配檢視</a></section>';
     h += '<h3>已存的班表</h3>';
     if (!B.months.length) h += '<p class="empty">還沒有班表。</p>';
     else {
       h += '<div class="scroll"><table><thead><tr><th>月份</th><th>主治</th><th>住院醫師</th><th>UGY／牙科</th><th></th></tr></thead><tbody>';
       B.months.forEach(function (m) {
-        var cell = function (k) { var x = m.kinds[k]; return x ? '<span class="small">' + esc(x.file || k) + '<br><span class="muted">' + esc(x.at) + '・' + x.people + ' 人' + (x.url ? '・<a href="' + esc(x.url) + '" target="_blank" rel="noopener">原檔</a>' : '') + '</span></span>' : '<span class="muted">—</span>'; };
+        var man = (B.ugy.manual || {})[m.month];
+        var cell = function (k) { var x = m.kinds[k]; return x ? '<span class="small">' + esc(x.file || k) + '<br><span class="muted">' + esc(x.at) + '・' + x.people + ' 人' + (x.url ? '・<a href="' + esc(x.url) + '" target="_blank" rel="noopener">原檔</a>' : '') + '</span>' +
+          (k === 'UGY' && man ? '<br><span class="pill">手動上傳・不自動同步</span>' + (B.ugy.set ? ' <button type="button" class="btn ghost sm" data-act="ugyauto" data-v="' + m.month + '">改回自動同步</button>' : '') : '') + '</span>' : '<span class="muted">—</span>'; };
         h += '<tr><td class="nm">' + ED.monthLabel(m.month) + '</td><td>' + cell('VS') + '</td><td>' + cell('R') + '</td><td>' + cell('UGY') + '</td><td style="white-space:nowrap"><button type="button" class="btn ghost" data-act="check" data-v="' + m.month + '">檢查</button> <button type="button" class="btn danger" data-act="delmonth" data-v="' + m.month + '">刪除</button></td></tr>';
       });
       h += '</tbody></table></div>';
@@ -169,13 +195,18 @@
     }
     view(h);
   }
+  function addMonth(m, k) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + k; return (y + Math.floor(mo / 12)) + '-' + ('0' + ((mo % 12 + 12) % 12 + 1)).slice(-2); }
   function toB64(buf) { var bytes = new Uint8Array(buf), bin = ''; for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
   function readFile(file, kind) {
     return file.arrayBuffer().then(function (buf) {
       if (typeof XLSX === 'undefined') throw new Error('讀檔元件還沒載入，請稍候再選一次檔案。');
       var r = XRead.read(XLSX, buf, kind);
       if (!r.items.length) throw new Error('看不出班表格式：需要有「日期」欄和人名列。');
-      return { fileName: file.name, items: r.items, roster: r.roster, month: r.month || now(), b64: buf.byteLength < 8e6 ? toB64(buf) : '' };
+      var main = r.items.some(function (it) { return it.kind === 'VS' || it.kind === 'R'; });
+      var lo = addMonth(now(), -1), hi = addMonth(now(), 2);
+      var ugy = (r.ugy || []).map(function (x) { return Object.assign({ on: x.month >= lo && x.month <= hi }, x); });
+      if (ugy.length && !ugy.some(function (x) { return x.on; })) ugy[ugy.length - 1].on = true;
+      return { fileName: file.name, items: r.items, roster: r.roster, month: r.month || now(), ugyOnly: !main && ugy.length > 0, ugy: ugy, b64: buf.byteLength < 8e6 ? toB64(buf) : '' };
     });
   }
 
@@ -912,13 +943,34 @@
     } else if (act === 'endrestore') { var xr = S.end.excluded[+v]; endAdjust([Object.assign({ act: 'restore', att: xr.att }, endKey(xr))], '已恢復列入'); }
     else if (act === 'endclear') { var xc = S.end.filled[+v]; endAdjust([Object.assign({ act: 'n', n: '' }, endKey(xc))], '已清除補登的病人數'); }
     else if (act === 'upload') doUpload();
-    else if (act === 'sync') {
+    else if (act === 'sync' || act === 'ugyforce') {
       S.busy = true; pane();
-      adm('syncUgy').then(function (d) {
+      adm('syncUgy', act === 'ugyforce' ? { force: true, month: v } : {}).then(function (d) {
         S.busy = false; setBoot(d.boot); S.lk = null; pane();
-        ED.toast('UGY 班表：讀到 ' + d.result.months.length + ' 個月' + (d.result.changed.length ? '，更新 ' + d.result.changed.map(ED.monthLabel).join('、') : '，沒有變更'));
+        var r = d.result;
+        ED.toast('UGY 班表：讀到 ' + r.months.length + ' 個月' + (r.changed.length ? '，更新 ' + r.changed.map(ED.monthLabel).join('、') : '，沒有變更') +
+          ((r.held || []).length ? '；' + r.held.map(function (x) { return ED.monthLabel(x.month); }).join('、') + '變動太大，先不更新' : '') +
+          ((r.skipped || []).length ? '；' + r.skipped.map(ED.monthLabel).join('、') + '是手動上傳的，不同步' : ''));
+        warnBox(r.warnings);
+      }, function (er) { S.busy = false; setBootQuiet(); pane(); ED.toast(er.message); });
+    }
+    else if (act === 'uploadugy') {
+      var uu = S.upload, pick = (uu && uu.ugy || []).filter(function (x) { return x.on; });
+      if (!pick.length) { ED.toast('請勾選要上傳的月份'); return; }
+      S.busy = true; vSched();
+      adm('uploadUgy', { fileName: uu.fileName, b64: uu.b64, roster: uu.roster, months: pick.map(function (x) { return { month: x.month, sheet: x.sheet, parsed: x.parsed }; }) }).then(function (d) {
+        S.busy = false; S.upload = null; S.check = null; S.lk = null; setBoot(d.boot); vSched();
+        ED.toast(d.result.months.length ? '已上傳 UGY 班表：' + d.result.months.map(ED.monthLabel).join('、') + '（之後不自動同步）' : '沒有上傳任何月份');
         warnBox(d.result.warnings);
-      }, function (er) { S.busy = false; pane(); ED.toast(er.message); });
+      }, function (er) { S.busy = false; vSched(); ED.toast(er.message); });
+    }
+    else if (act === 'ugyauto') {
+      confirmBox('改回自動同步：' + ED.monthLabel(v), '會立刻從 UGY 試算表讀一次這個月，取代手動上傳的資料；之後每小時自動同步。讀不到的話維持手動上傳的資料。', '改回自動同步').then(function (yes) {
+        if (!yes) return;
+        S.busy = true; vSched();
+        adm('ugyAuto', { month: v }).then(function (d) { S.busy = false; S.lk = null; setBoot(d.boot); vSched(); ED.toast(ED.monthLabel(v) + '的 UGY 班表改回自動同步'); warnBox(d.result.warnings); },
+          function (er) { S.busy = false; vSched(); ED.toast(er.message); });
+      });
     } else if (act === 'check') {
       adm('check', { month: v }).then(function (d) { S.check = d; vSched(); var el = document.getElementById('checkres'); if (el && el.scrollIntoView) el.scrollIntoView(); }, function (er) { ED.toast(er.message); });
     } else if (act === 'delmonth') {
@@ -981,7 +1033,9 @@
       var file = t.files && t.files[0]; if (!file) return;
       var kind = (root.querySelector('[data-act=kind]') || {}).value || 'auto';
       readFile(file, kind).then(function (u) { S.upload = u; vSched(); }, function (er) { S.upload = { error: er.message }; vSched(); });
-    } else if (act === 'umonth') { S.upload.month = t.value; vSched(); }
+    } else if (act === 'kind') { S.upKind = t.value; }
+    else if (act === 'umonth') { S.upload.month = t.value; vSched(); }
+    else if (t.hasAttribute && t.hasAttribute('data-ugym')) { var ux = S.upload && S.upload.ugy && S.upload.ugy[+t.getAttribute('data-ugym')]; if (ux) ux.on = t.checked; }
     else if (act === 'cmonth') { S.cardMonth = t.value; S.cards = null; vQr(); }
     else if (act === 'emonth') { S.evalMonth = t.value; vEvals(); }
     else if (act === 'ay') { S.ay = t.value; vEvals(); }

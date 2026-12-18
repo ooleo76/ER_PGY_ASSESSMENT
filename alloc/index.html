@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>急診帶教分配檢視（單機版）</title>
+<style>
+/* 單機版：不連網也能用。字型用電腦內建的中文字型。 */
+:root{color-scheme:light dark;--bg:#FFFFFF;--ink:#1F2D2A;--muted:#5E716C;--rule:#DCE5E2;--card:#F4F7F6;--head:#1F2D2A;--teal:#2F8F83;--teal-deep:#1E6B62;--wash:#E6F1EE;
+  --hi:#9A4E0F;--hi-bg:#FBEBDA;--lo:#24508F;--lo-bg:#E3ECF8;--warn:#A33A2B;
+  --c-p:#B26A12;--c-u:#6E4FB0;--c-r:#1E7F72;--c-x:#3F6FA8;--c-d:#B04A78}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121A18;--ink:#E6EEEB;--muted:#9DB0AA;--rule:#2A3734;--card:#1A2421;--head:#0C1311;--teal:#5CC2B3;--teal-deep:#8FD8CC;--wash:#1D2E2A;
+  --hi:#F0B36A;--hi-bg:#3A2A17;--lo:#9DBEE8;--lo-bg:#1B2738;--warn:#F08A78;--c-p:#E3A24A;--c-u:#B9A0E0;--c-r:#5CC2B3;--c-x:#86AEDB;--c-d:#E58AAE}}
+:root[data-theme=dark]{--bg:#121A18;--ink:#E6EEEB;--muted:#9DB0AA;--rule:#2A3734;--card:#1A2421;--head:#0C1311;--teal:#5CC2B3;--teal-deep:#8FD8CC;--wash:#1D2E2A;
+  --hi:#F0B36A;--hi-bg:#3A2A17;--lo:#9DBEE8;--lo-bg:#1B2738;--warn:#F08A78;--c-p:#E3A24A;--c-u:#B9A0E0;--c-r:#5CC2B3;--c-x:#86AEDB;--c-d:#E58AAE}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Microsoft JhengHei","PingFang TC","Noto Sans TC","Heiti TC",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+.top{background:var(--head);color:#fff}
+.in{max-width:1280px;margin:0 auto;padding:20px max(3vw,16px) 0}
+.bar{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+h1{font-size:26px;line-height:1.2;margin:0}
+.off{display:inline-block;font-size:12px;font-weight:600;color:#DDEBE7;border:1px solid #4E6762;border-radius:999px;padding:2px 9px;margin-left:8px;vertical-align:4px}
+#meta{color:#C9DAD5;margin:6px 0 0;font-size:14px}
+.load{display:flex;gap:8px;flex-wrap:wrap}
+.btn{min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--teal);background:var(--teal);color:#fff;font-weight:600;cursor:pointer}
+.btn:hover{filter:brightness(1.06)}
+.btn.ghost{background:transparent;color:inherit;border-color:var(--rule)}
+.top .btn.ghost{color:#fff;border-color:#4E6762}
+.btn:focus-visible,.chip:focus-visible,th button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.tabs{display:flex;gap:2px;margin-top:16px;overflow-x:auto}
+.tabs button{background:none;border:0;color:#C9DAD5;padding:10px 14px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap;font-weight:600}
+.tabs button[aria-selected=true]{color:#fff;border-bottom-color:#7FD3C6}
+main{max-width:1280px;margin:0 auto;padding:18px max(3vw,16px) 60px}
+.drop{border:2px dashed var(--rule);border-radius:16px;padding:44px 20px;text-align:center;color:var(--muted);margin:10px 0 18px}
+.drop.on{border-color:var(--teal);background:var(--wash);color:var(--ink)}
+.drop b{color:var(--ink)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:4px 0 16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--rule);background:var(--bg);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ck{display:inline-flex;gap:6px;align-items:center;min-height:36px}
+.ck input{width:18px;height:18px;accent-color:var(--teal)}
+.view{display:none}.view.on{display:block}
+.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.card{background:var(--card);border-radius:14px;padding:12px 14px}
+.card h3{margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px}
+.card .big{font-size:24px;font-weight:700;line-height:1.15}
+.card p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap;position:sticky;top:0;background:var(--bg);z-index:1}
+th button{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center}
+th button[aria-sort]::after{content:"▾";font-size:11px}
+th button[aria-sort=ascending]::after{content:"▴"}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.cell{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap}
+.cell b{font-size:16px}
+.cell small{font-size:12px;color:var(--muted)}
+.flag{font-size:12px;font-weight:700;border-radius:6px;padding:1px 6px}
+td.hi{background:var(--hi-bg)}td.hi .flag{color:var(--hi)}
+td.lo{background:var(--lo-bg)}td.lo .flag{color:var(--lo)}
+td.na{color:var(--muted);text-align:right}
+tr.sub td{color:var(--muted);font-size:13px}
+.muted{color:var(--muted)}.small{font-size:13px}.warn{color:var(--warn)}
+.note{background:var(--card);border-radius:12px;padding:12px 14px;font-size:14px;margin:16px 0}
+.note b{color:var(--ink)}
+details.how{margin:14px 0}
+details.how summary{cursor:pointer;font-weight:600;min-height:32px}
+/* 分佈圖 */
+.bars{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center;font-size:14px;max-width:980px}
+.bars .nm{white-space:nowrap}
+.track{position:relative;height:16px;background:var(--wash);border-radius:6px}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--teal)}
+.track i.hi{background:var(--hi)}.track i.lo{background:var(--lo)}
+.track em{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);border-radius:1px}
+.bars .v{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin:8px 0 14px}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+/* 日曆 */
+.cal{border-collapse:separate;border-spacing:0;font-size:12px}
+.cal th,.cal td{border-bottom:1px solid var(--rule);border-right:1px solid var(--rule);padding:3px 4px;min-width:46px;text-align:center;vertical-align:top}
+.cal th:first-child,.cal td:first-child{position:sticky;left:0;background:var(--bg);text-align:left;min-width:84px;z-index:2;white-space:nowrap}
+.cal th{position:sticky;top:0;background:var(--bg);z-index:3}
+.cal thead th:first-child{z-index:4}   /* 左上角：左右、上下拖曳時都蓋在日期與名字上面 */
+.cal th.we,.cal td.we{background:var(--card)}
+.cal td .cd{display:block;color:var(--muted);font-size:11px}
+.cal td .tg{display:inline-block;font-weight:700;margin:0 1px}
+.cal td.mark{box-shadow:inset 0 0 0 2px var(--teal)}
+/* 主治當天帶的學員數：3 位淡黃、4 位以上淡紅 */
+.cal td.n3,.cal td.we.n3{background:#FFF3BF}.cal td.n4,.cal td.we.n4{background:#FBD3CC}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cal td.n3{background:#4A4016}:root:not([data-theme=light]) .cal td.n4{background:#4F2420}}
+:root[data-theme=dark] .cal td.n3{background:#4A4016}:root[data-theme=dark] .cal td.n4{background:#4F2420}
+.sw3,.sw4{display:inline-block;padding:0 6px;border-radius:4px}.sw3{background:#FFF3BF;color:#5C4A00}.sw4{background:#FBD3CC;color:#6E1F14}
+/* 帶 2 位、同時段有主治沒帶學員：淡藍；可以分擔的主治（沒帶學員）：綠色虛線框 */
+.cal td.n2,.cal td.we.n2{background:#DCEBFB}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cal td.n2{background:#1E3249}}
+:root[data-theme=dark] .cal td.n2{background:#1E3249}
+.cal td.idle{outline:2px dashed var(--teal);outline-offset:-3px}
+.sw2,.swi{display:inline-block;padding:0 6px;border-radius:4px}.sw2{background:#DCEBFB;color:#173A63}.swi{outline:2px dashed var(--teal);outline-offset:-2px}
+.alt.free{border-color:var(--teal);border-width:2px}.alt.free small{color:var(--teal-deep);font-weight:700}
+.cal td.miss,.cal td.none,.cal td.we.miss,.cal td.we.none{background:var(--hi-bg);outline:2px dashed var(--warn);outline-offset:-3px}
+.cal tr.nonerow td:first-child{color:var(--warn)}
+.cal td.flash{animation:flash 1.6s ease-out 2}
+@keyframes flash{0%{box-shadow:inset 0 0 0 3px var(--ink)}100%{box-shadow:inset 0 0 0 3px transparent}}
+.swn{display:inline-block;padding:0 6px;border-radius:4px;background:var(--hi-bg);outline:2px dashed var(--warn);outline-offset:-2px;color:var(--ink)}
+/* 日曆：按住滑鼠拖曳就能上下左右移動；點一下後也可以用方向鍵 */
+.calwrap{max-height:70vh;overflow:auto;border:1px solid var(--rule);border-radius:12px;cursor:grab;overscroll-behavior:contain}
+.calwrap.drag,.calwrap.drag *{cursor:grabbing;user-select:none}
+.calwrap:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+/* 需要調整的班：無主治、4 位以上、3 位，後面列可挪到的同時段班別 */
+.isum{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px;font-size:14px}
+.isum.ok{color:var(--muted)}
+.lnk{all:unset;cursor:pointer;color:var(--teal-deep);font-weight:600;border-bottom:1px solid currentColor}
+.lnk:focus-visible,.loc:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.issues{margin-top:22px;max-width:1100px}
+.issues h2{font-size:19px;margin:0 0 4px}
+.ih{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:16px;margin:18px 0 6px}
+.ih span{font-size:13px;font-weight:400;color:var(--muted)}
+.ih::before{content:"";width:12px;height:12px;border-radius:3px;flex:none;align-self:center}
+.ih.none::before{background:var(--hi-bg);outline:2px dashed var(--warn);outline-offset:-2px}
+.ih.n4::before{background:#FBD3CC}.ih.n3::before{background:#FFF3BF}.ih.n2::before{background:#DCEBFB}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ih.n4::before{background:#4F2420}:root:not([data-theme=light]) .ih.n3::before{background:#4A4016}}
+:root[data-theme=dark] .ih.n4::before{background:#4F2420}:root[data-theme=dark] .ih.n3::before{background:#4A4016}
+.iss{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.iss li{padding:8px 2px;border-bottom:1px solid var(--rule);font-size:14px}
+.loc{all:unset;cursor:pointer;font-weight:700;margin-right:8px;border-bottom:1px dashed currentColor}
+.loc:hover{color:var(--teal-deep)}
+.what{color:var(--muted);margin-right:4px}
+.tn{white-space:nowrap}.tn .tg{font-weight:700;margin-right:2px}
+.iss code{font-family:inherit;font-weight:700;margin-right:4px}
+.mv{margin-top:5px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.alt{display:inline-flex;gap:5px;align-items:baseline;border:1px solid var(--rule);border-radius:8px;padding:1px 8px;color:var(--ink);white-space:nowrap}
+.alt b{font-weight:700}.alt small{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.alt .fit{font-style:normal;border-left:1px solid var(--rule);padding-left:5px;font-size:12px;display:inline-flex;gap:2px}
+.t-p{color:var(--c-p)}.t-u{color:var(--c-u)}.t-r{color:var(--c-r)}.t-x{color:var(--c-x)}.t-d{color:var(--c-d)}
+.bg-p{background:var(--c-p)}.bg-u{background:var(--c-u)}.bg-r{background:var(--c-r)}.bg-x{background:var(--c-x)}.bg-d{background:var(--c-d)}
+.bal h3{font-size:16px;margin:16px 0 4px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.bal h3 span{font-size:13px;font-weight:400;color:var(--muted)}
+.bal .iss li{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline}
+.bal .arrow{color:var(--muted)}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;border:1px solid currentColor;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;transition:.2s;pointer-events:none;font-size:14px}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.err{background:var(--hi-bg);color:var(--hi);padding:10px 14px;border-radius:10px;margin:10px 0}
+@media (max-width:900px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){h1{font-size:22px}.cards{grid-template-columns:minmax(0,1fr)}table{font-size:13px}}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+@media print{.top .load,.tabs,.ctl,.drop{display:none}.top{background:none;color:#000}#meta{color:#333}.view{display:block!important;break-before:page}.calwrap{max-height:none;overflow:visible}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="bar">
+      <div>
+        <h1>急診帶教分配檢視<span class="off">單機版・不連網</span></h1>
+        <p id="meta">選擇總班表（必要）與 UGY 班表（可略），就會算出每位主治帶到各類學員的天數，並標出分配偏多、偏少的人。</p>
+      </div>
+      <div class="load">
+        <button type="button" class="btn" id="pickMain">選擇總班表</button>
+        <button type="button" class="btn ghost" id="pickUgy">選擇 UGY 班表</button>
+        <button type="button" class="btn ghost" id="reload" hidden>班表改過了，重新讀取</button>
+        <input type="file" id="fileMain" accept=".xlsx,.xlsm,.xls" hidden>
+        <input type="file" id="fileUgy" accept=".xlsx,.xlsm,.xls" hidden>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="檢視">
+      <button type="button" role="tab" data-tab="att" aria-selected="true">主治分配</button>
+      <button type="button" role="tab" data-tab="chart">分佈圖</button>
+      <button type="button" role="tab" data-tab="cal">日曆</button>
+      <button type="button" role="tab" data-tab="tr">學員面</button>
+      <button type="button" role="tab" data-tab="bal">分布建議</button>
+      <button type="button" role="tab" data-tab="check">資料檢查</button>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="drop" id="drop"><b>把總班表、UGY 班表拖到這裡</b><br>或按上方按鈕選檔。檔案只在這台電腦上讀取，不會上傳。<br><span class="small">UGY 班表：在 Google 試算表按「檔案 → 下載 → Microsoft Excel」。</span></div>
+  <p class="err" id="err" hidden></p>
+  <div class="ctl" id="ctl" hidden>
+    <div class="chips" id="period" aria-label="時段"></div>
+    <label class="ck"><input type="checkbox" id="teach">T（整天教學）也算同班</label>
+    <button type="button" class="btn ghost" id="export">匯出 Excel</button>
+  </div>
+
+  <section class="view on" id="v-att" role="tabpanel"></section>
+  <section class="view" id="v-chart" role="tabpanel"></section>
+  <section class="view" id="v-cal" role="tabpanel"></section>
+  <section class="view" id="v-tr" role="tabpanel"></section>
+  <section class="view" id="v-bal" role="tabpanel"></section>
+  <section class="view" id="v-check" role="tabpanel"></section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="../assets/xlsx.full.min.js?v=v3.7.0"></script>
+<script src="../assets/core.js?v=v3.7.0"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var KEY = 'edAlloc.v1';
+  var WEB = true;   // 網頁版（放在 GitHub Pages）：不讀也不存任何瀏覽器資料，每次都要重新選檔
+  var st = {};
+  if (!WEB) { try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { st = {}; } }
+  st.period = st.period || 'all'; st.overrides = st.overrides || {}; st.tab = st.tab || 'att'; st.chartTitle = st.chartTitle || 'PGY';
+  st.calMode = st.calMode || 'att'; st.calTitle = st.calTitle || 'all'; st.sort = st.sort || { col: 'total', dir: -1 };
+  function save() { if (WEB) return; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 存不了就算了 */ } }
+  if (WEB) {
+    document.title = '急診帶教分配檢視（網頁版）';
+    document.querySelector('.off').textContent = '網頁版・不儲存資料';
+    document.getElementById('drop').innerHTML = '<b>把總班表、UGY 班表拖到這裡</b><br>或按上方按鈕選檔。檔案只在這個瀏覽器裡讀取，不會上傳，也不會儲存；關掉或重新整理後要重新選檔。<br><span class="small">UGY 班表：在 Google 試算表按「檔案 → 下載 → Microsoft Excel」。</span>';
+  }
+  function toast(t) { var el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(function () { el.classList.remove('on'); }, 2200); }
+  function showErr(t) { var el = $('#err'); el.textContent = t || ''; el.hidden = !t; }
+
+  var TITLES = ['PGY', 'UGY', '急診住院醫師', '外訓住院醫師', '牙科Intern'];
+  var TK = { 'PGY': 'p', 'UGY': 'u', '急診住院醫師': 'r', '外訓住院醫師': 'x', '牙科Intern': 'd' };
+  var TS = { 'PGY': 'P', 'UGY': 'U', '急診住院醫師': 'R', '外訓住院醫師': '外', '牙科Intern': '牙' };
+  function titleOf(type) {
+    if (/^PGY/.test(type)) return 'PGY';
+    if (type === 'UGY') return 'UGY';
+    if (type === '牙科intern') return '牙科Intern';
+    if (type === '他科R') return '外訓住院醫師';
+    if (type === '急診R') return '急診住院醫師';
+    return null;
+  }
+  var PERIODS = [['all', '全部時段'], ['白班', '白班'], ['小夜', '小夜'], ['大夜', '大夜']];
+
+  /* ---------- 讀檔 ---------- */
+  var files = { main: null, ugy: null }, handles = { main: null, ugy: null };
+  function sheetRows(ws) {
+    if (!ws || !ws['!ref']) return [];
+    var rg = XLSX.utils.decode_range(ws['!ref']), rows = [];
+    for (var r = 0; r <= rg.e.r; r++) { var row = []; for (var c = 0; c <= rg.e.c; c++) { var cell = ws[XLSX.utils.encode_cell({ r: r, c: c })]; row.push(cell ? cell.v : null); } rows.push(row); }
+    return rows;
+  }
+  function readBook(file) {
+    return file.arrayBuffer().then(function (buf) {
+      var wb = XLSX.read(buf, { type: 'array', cellDates: true }), items = [];
+      wb.SheetNames.forEach(function (n) {
+        var p = EDCore.parseAny(sheetRows(wb.Sheets[n]), n);
+        if (!p || !p.people.some(function (x) { return x.shifts.length; })) return;
+        var text = (p.title || '') + ' ' + n, kind;
+        if (/UGY|實習|見習|intern|clerk/i.test(text)) kind = 'UGY';
+        else if (/主治/.test(text) || /^VS\b/i.test(n)) kind = 'VS';
+        else if (/住院/.test(text) || /^R\b/i.test(n)) kind = 'R';
+        else kind = items.some(function (x) { return x.kind === 'VS'; }) ? 'R' : 'VS';
+        items.push({ kind: kind, parsed: p, sheet: n });
+      });
+      return { name: file.name, items: items, at: new Date() };
+    });
+  }
+  function accept(book) {
+    var hasMain = book.items.some(function (x) { return x.kind === 'VS' || x.kind === 'R'; });
+    var hasUgy = book.items.some(function (x) { return x.kind === 'UGY'; });
+    if (!hasMain && !hasUgy) throw new Error(book.name + '：看不出是班表（需要有「日期」欄和人名列）。');
+    if (hasMain) files.main = book;
+    if (hasUgy && !hasMain) files.ugy = book;
+    if (hasUgy && hasMain && !files.ugy) files.ugy = { name: book.name, items: book.items.filter(function (x) { return x.kind === 'UGY'; }), at: book.at };
+    return hasMain ? 'main' : 'ugy';
+  }
+  function loadFile(file, handle) {
+    return readBook(file).then(function (book) {
+      var which = accept(book);
+      if (handle) handles[which] = handle;
+      return which;
+    });
+  }
+  function afterLoad(p) {
+    return p.then(function () { showErr(''); rebuild(); }).catch(function (e) { showErr('讀不到這個檔案：' + (e && e.message ? e.message : e)); });
+  }
+  var canPick = typeof window.showOpenFilePicker === 'function';
+  function pick(which) {
+    if (!canPick) { $(which === 'main' ? '#fileMain' : '#fileUgy').click(); return; }
+    window.showOpenFilePicker({ types: [{ description: 'Excel 班表', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx', '.xlsm', '.xls'] } }] })
+      .then(function (hs) { var h = hs[0]; return h.getFile().then(function (f) { return afterLoad(loadFile(f, h)); }); })
+      .catch(function (e) { if (e && e.name === 'AbortError') return; $(which === 'main' ? '#fileMain' : '#fileUgy').click(); });
+  }
+  $('#pickMain').onclick = function () { pick('main'); };
+  $('#pickUgy').onclick = function () { pick('ugy'); };
+  $('#fileMain').onchange = function (e) { var f = e.target.files[0]; if (f) afterLoad(loadFile(f)); e.target.value = ''; };
+  $('#fileUgy').onchange = function (e) { var f = e.target.files[0]; if (f) afterLoad(loadFile(f)); e.target.value = ''; };
+  $('#reload').onclick = function () {
+    var jobs = [];
+    ['main', 'ugy'].forEach(function (k) { if (handles[k]) jobs.push(handles[k].getFile().then(function (f) { return loadFile(f, handles[k]); })); });
+    if (!jobs.length) { toast('這個瀏覽器不能自動重讀，請重新選檔'); return; }
+    afterLoad(Promise.all(jobs)).then(function () { toast('已重新讀取'); });
+  };
+  var drop = $('#drop');
+  ['dragenter', 'dragover'].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add('on'); }); });
+  ['dragleave', 'drop'].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); if (t === 'drop' || e.target === drop) drop.classList.remove('on'); }); });
+  document.addEventListener('drop', function (e) {
+    var items = e.dataTransfer && e.dataTransfer.items ? Array.prototype.slice.call(e.dataTransfer.items) : [];
+    var list = e.dataTransfer ? Array.prototype.slice.call(e.dataTransfer.files) : [];
+    var jobs = list.map(function (f, i) {
+      var it = items[i];
+      if (it && typeof it.getAsFileSystemHandle === 'function') {
+        return it.getAsFileSystemHandle().then(function (h) { return loadFile(f, h && h.kind === 'file' ? h : null); }, function () { return loadFile(f); });
+      }
+      return loadFile(f);
+    });
+    if (jobs.length) afterLoad(Promise.all(jobs));
+  });
+
+  /* ---------- 計算 ---------- */
+  var M = null, A = null;
+  function ugyFor(year, month) {
+    if (!files.ugy) return [];
+    var u = files.ugy.items.filter(function (x) { return x.parsed.year === year && x.parsed.month === month; });
+    return u.map(function (x) { return x.parsed; });
+  }
+  function rebuild() {
+    if (!files.main) {
+      if (files.ugy) { $('#meta').textContent = '已讀 UGY 班表：' + files.ugy.name + '。還需要總班表（主治＋住院醫師）。'; }
+      return;
+    }
+    var vs = files.main.items.filter(function (x) { return x.kind === 'VS'; })[0], r = files.main.items.filter(function (x) { return x.kind === 'R'; })[0];
+    if (!vs) { showErr('總班表裡找不到主治的工作表。'); return; }
+    var year = vs.parsed.year, month = vs.parsed.month, ugy = ugyFor(year, month);
+    M = EDCore.buildModel({ vs: vs.parsed, r: r ? r.parsed : null, ugy: ugy, includeTeaching: !!st.teach, roleOverrides: st.overrides });
+    A = analyze(M, st.period);
+    var ym = year ? (year - 1911) + ' 年 ' + month + ' 月' : '';
+    var ugyNote = files.ugy ? (ugy.length ? '＋ ' + files.ugy.name : '（UGY 班表裡沒有 ' + ym + '）') : '（未載入 UGY 班表）';
+    $('#meta').textContent = ym + '｜' + files.main.name + ' ' + ugyNote + '｜主治 ' + M.attendings.length + ' 位、學員 ' + M.trainees.length + ' 位';
+    $('#drop').hidden = true; $('#ctl').hidden = false;
+    $('#reload').hidden = !(handles.main || handles.ugy);
+    renderAll();
+  }
+
+  function analyze(M, period) {
+    var inP = function (p) { return period === 'all' || p === period; };
+    var dim = M.daysInMonth;
+    var pairs = M.pairs.filter(function (p) { return inP(p.period) && titleOf(p.type); });
+    var unmatched = M.unmatched.filter(function (p) { return inP(p.period) && titleOf(p.type); });
+    var codes = {}, placed = {}, m = {};
+    TITLES.forEach(function (t) { codes[t] = {}; placed[t] = {}; m[t] = {}; });
+    pairs.forEach(function (p) {
+      var t = titleOf(p.type), k = p.d + '|' + p.period;
+      codes[t][p.code] = 1;
+      (placed[t][k] = placed[t][k] || {})[p.tr] = 1;
+    });
+    var attShifts = [];
+    M.attendings.forEach(function (a) {
+      a.shifts.forEach(function (s) {
+        if (s.d > dim || EDCore.isNonClinical(s.code) || EDCore.isTeaching(s.code) || EDCore.isOffsite(s.code)) return;   // 柳營、佳里分院與外院支援的班不列入
+        var per = EDCore.periodOf(s.code);
+        if (!inP(per)) return;
+        attShifts.push({ att: a.name, d: s.d, code: s.code, period: per });
+      });
+    });
+    attShifts.forEach(function (s) {
+      TITLES.forEach(function (t) { if (codes[t][s.code]) { var k = s.d + '|' + s.period; m[t][k] = (m[t][k] || 0) + 1; } });
+    });
+    var rows = {};
+    M.attendings.forEach(function (a) { rows[a.name] = { name: a.name, shifts: 0, eligAny: {}, any: {}, t: {} }; });
+    attShifts.forEach(function (s) {
+      var R = rows[s.att]; R.shifts++;
+      TITLES.forEach(function (t) {
+        if (!codes[t][s.code]) return;
+        var k = s.d + '|' + s.period, n = Object.keys(placed[t][k] || {}).length, mm = m[t][k] || 1;
+        var p = n ? 1 - Math.pow(1 - 1 / mm, n) : 0;
+        var T = R.t[t] = R.t[t] || { elig: {}, pd: {}, act: {} };
+        T.elig[s.d] = 1;
+        T.pd[s.d] = 1 - (1 - (T.pd[s.d] || 0)) * (1 - p);
+        R.eligAny[s.d] = 1;
+      });
+    });
+    pairs.forEach(function (p) {
+      var R = rows[p.att]; if (!R) return;
+      var t = titleOf(p.type), T = R.t[t] = R.t[t] || { elig: {}, pd: {}, act: {} };
+      T.act[p.d] = 1; R.any[p.d] = 1;
+    });
+    var list = Object.keys(rows).map(function (k) { return rows[k]; });
+    list.forEach(function (R) {
+      R.total = Object.keys(R.any).length; R.elig = Object.keys(R.eligAny).length;
+      TITLES.forEach(function (t) {
+        var T = R.t[t];
+        if (!T || !Object.keys(T.elig).length) { R.t[t] = null; return; }
+        var exp = 0, v = 0;
+        Object.keys(T.pd).forEach(function (d) { exp += T.pd[d]; v += T.pd[d] * (1 - T.pd[d]); });
+        var act = Object.keys(T.act).length, diff = act - exp, z = v > 0 ? diff / Math.sqrt(v) : 0;
+        R.t[t] = { act: act, exp: exp, elig: Object.keys(T.elig).length, diff: diff, z: z,
+          flag: diff >= 2 && z >= 1.64 ? 'hi' : (diff <= -2 && z <= -1.64 ? 'lo' : ''), days: Object.keys(T.act).map(Number).sort(function (a, b) { return a - b; }) };
+      });
+    });
+    var summary = {};
+    TITLES.forEach(function (t) {
+      var tr = {}; M.trainees.forEach(function (x) { if (titleOf(x.type) === t && x.shifts.some(function (s) { return s.d <= dim && !EDCore.isNonClinical(s.code) && !EDCore.isOffsite(s.code) && inP(EDCore.periodOf(s.code)) && (st.teach || !EDCore.isTeaching(s.code)); })) tr[x.name] = 1; });
+      var withElig = list.filter(function (R) { return R.t[t]; }), acts = withElig.map(function (R) { return R.t[t].act; });
+      var mean = acts.length ? acts.reduce(function (a, b) { return a + b; }, 0) / acts.length : 0;
+      summary[t] = {
+        trainees: Object.keys(tr).length, days: acts.reduce(function (a, b) { return a + b; }, 0),
+        supervisors: acts.filter(function (x) { return x > 0; }).length, eligible: withElig.length,
+        mean: mean, max: acts.length ? Math.max.apply(null, acts) : 0, min: acts.length ? Math.min.apply(null, acts) : 0,
+        hi: withElig.filter(function (R) { return R.t[t].flag === 'hi'; }).map(function (R) { return R.name; }),
+        lo: withElig.filter(function (R) { return R.t[t].flag === 'lo'; }).map(function (R) { return R.name; }),
+        unmatched: unmatched.filter(function (u) { return titleOf(u.type) === t; }).length
+      };
+    });
+    // 學員面
+    // 只在分院、外院支援上班的學員（例如整月在柳營的住院醫師）不列出
+    var trRows = M.trainees.filter(function (x) { return titleOf(x.type) && x.shifts.some(function (s) { return s.d <= dim && !EDCore.isNonClinical(s.code) && !EDCore.isOffsite(s.code); }); }).map(function (x) {
+      var mine = pairs.filter(function (p) { return p.tr === x.name; }), miss = unmatched.filter(function (p) { return p.tr === x.name; });
+      var shiftKeys = {}, byAtt = {};
+      mine.forEach(function (p) { shiftKeys[p.d + '|' + p.code] = 1; byAtt[p.att] = (byAtt[p.att] || 0) + 1; });
+      var matched = Object.keys(shiftKeys).length, top = Object.keys(byAtt).sort(function (a, b) { return byAtt[b] - byAtt[a] || a.localeCompare(b, 'zh-Hant'); })[0] || '';
+      var share = matched ? (byAtt[top] || 0) / matched : 0;
+      return { name: x.name, title: titleOf(x.type), type: x.type, matched: matched, miss: miss.length, total: matched + miss.length,
+        atts: Object.keys(byAtt).length, top: top, topN: byAtt[top] || 0, share: share, byAtt: byAtt, conc: matched >= 5 && share >= 0.4 };
+    }).sort(function (a, b) { return TITLES.indexOf(a.title) - TITLES.indexOf(b.title) || a.name.localeCompare(b.name, 'zh-Hant'); });
+    return { rows: list, summary: summary, pairs: pairs, unmatched: unmatched, attShifts: attShifts, trRows: trRows };
+  }
+
+  /* ---------- 畫面 ---------- */
+  var f1 = function (x) { return (Math.round(x * 10) / 10).toFixed(1); };
+  function titleChip(t) { return '<span class="dot bg-' + TK[t] + '" aria-hidden="true"></span>'; }
+  function renderCtl() {
+    $('#period').innerHTML = PERIODS.map(function (p) { return '<button type="button" class="chip" data-period="' + p[0] + '" aria-pressed="' + (st.period === p[0]) + '">' + p[1] + '</button>'; }).join('');
+    $('#teach').checked = !!st.teach;
+  }
+  function sortRows(rows) {
+    var s = st.sort, key = function (R) {
+      if (s.col === 'name') return R.name;
+      if (s.col === 'elig') return R.elig;
+      if (s.col === 'total') return R.total;
+      var T = R.t[s.col.replace(/:diff$/, '')];
+      if (!T) return -Infinity;
+      return /:diff$/.test(s.col) ? T.diff : T.act;
+    };
+    return rows.slice().sort(function (a, b) {
+      var x = key(a), y = key(b);
+      if (s.col === 'name') return s.dir * String(x).localeCompare(String(y), 'zh-Hant');
+      return s.dir * (x - y) || a.name.localeCompare(b.name, 'zh-Hant');
+    });
+  }
+  function sortBtn(col, label) {
+    var on = st.sort.col === col;
+    return '<button type="button" data-sort="' + col + '"' + (on ? ' aria-sort="' + (st.sort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '>' + label + '</button>';
+  }
+  function renderAtt() {
+    var S = A.summary;
+    var h = '<div class="cards">' + TITLES.map(function (t) {
+      var s = S[t];
+      return '<div class="card"><h3>' + titleChip(t) + esc(t) + '</h3><div class="big">' + s.days + ' 天</div>' +
+        '<p>學員 ' + s.trainees + ' 位；' + s.supervisors + ' 位主治帶過' + (s.eligible ? '，每位 ' + s.min + '–' + s.max + ' 天' : '') + '</p>' +
+        '<p>' + (s.hi.length ? '<b style="color:var(--hi)">偏多 ' + s.hi.length + '</b>　' : '') + (s.lo.length ? '<b style="color:var(--lo)">偏少 ' + s.lo.length + '</b>' : '') + (!s.hi.length && !s.lo.length ? '沒有明顯不均' : '') + '</p></div>';
+    }).join('') + '</div>';
+    var rows = sortRows(A.rows.filter(function (R) { return R.elig > 0; })), idle = A.rows.filter(function (R) { return R.elig === 0; });
+    h += '<div class="scroll"><table><thead><tr><th>' + sortBtn('name', '主治') + '</th><th class="n">' + sortBtn('elig', '可帶學員的天數') + '</th>' +
+      TITLES.map(function (t) { return '<th class="n">' + sortBtn(t, titleChip(t) + esc(t)) + '<br>' + sortBtn(t + ':diff', '<span class="small">依差異</span>') + '</th>'; }).join('') +
+      '<th class="n">' + sortBtn('total', '有學員的天數') + '</th></tr></thead><tbody>';
+    h += rows.map(function (R) {
+      return '<tr><td><b>' + esc(R.name) + '</b></td><td class="n">' + R.elig + '</td>' + TITLES.map(function (t) {
+        var T = R.t[t];
+        if (!T) return '<td class="na">—</td>';
+        var tip = '期望 ' + f1(T.exp) + ' 天（可帶 ' + T.elig + ' 天）' + (T.days.length ? '；帶到：' + T.days.map(function (d) { return M.month + '/' + d; }).join('、') : '');
+        return '<td class="n ' + T.flag + '" title="' + esc(tip) + '"><div class="cell"><b>' + T.act + '</b><small>期望 ' + f1(T.exp) + '</small>' +
+          (T.flag ? '<span class="flag">' + (T.flag === 'hi' ? '偏多 +' + f1(T.diff) : '偏少 ' + f1(T.diff)) + '</span>' : '') + '</div></td>';
+      }).join('') + '<td class="n"><b>' + R.total + '</b></td></tr>';
+    }).join('');
+    h += '</tbody></table></div>';
+    if (idle.length) h += '<p class="small muted">另有 ' + idle.length + ' 位主治這個月' + (st.period === 'all' ? '' : '在這個時段') + '沒有排到學員會用的班別（例如分院班），未列出：' + esc(idle.map(function (R) { return R.name; }).join('、')) + '</p>';
+    h += howTo();
+    $('#v-att').innerHTML = h;
+  }
+  function howTo() {
+    return '<details class="how"><summary>「期望」與「偏多／偏少」怎麼算</summary><div class="note">' +
+      '<p><b>天數</b>：同一天、同一個班別代號＝一起上班；一天裡帶到某類學員至少一位就算 1 天。</p>' +
+      '<p><b>可帶學員的天數</b>：主治那天排的班別，是這個月該類學員實際排過的班別（例如 D、○E、d\'），才算有機會帶到。柳營、佳里分院與外院支援（柳、佳、郭、旗開頭）的班整個不列入，個人的班表在線上版看。</p>' +
+      '<p><b>期望</b>：假設每天每個時段（白班、小夜、大夜）上班的同類學員，隨機平均分給當時段可帶學員的主治，算出這位主治應該分到幾天。學員多的日子、主治少的時段，期望就高。</p>' +
+      '<p><b>偏多／偏少</b>：實際比期望多（或少）2 天以上，而且超出隨機分配的正常起伏（約 90% 信心）才標出來。沒標的差距多半只是運氣。</p>' +
+      '<p class="small muted">「長」等假別、行政班不算臨床班；T（整天教學）預設不算同班，可在上方勾選。</p></div></details>';
+  }
+  function renderChart() {
+    var t = st.chartTitle, rows = A.rows.filter(function (R) { return R.t[t]; }).sort(function (a, b) { return b.t[t].act - a.t[t].act || b.t[t].exp - a.t[t].exp || a.name.localeCompare(b.name, 'zh-Hant'); });
+    var max = Math.max(1, Math.max.apply(null, rows.map(function (R) { return Math.max(R.t[t].act, R.t[t].exp); }).concat([1])));
+    var h = '<div class="chips" style="margin-bottom:8px">' + TITLES.map(function (x) { return '<button type="button" class="chip" data-ct="' + esc(x) + '" aria-pressed="' + (x === t) + '">' + titleChip(x) + ' ' + esc(x) + '</button>'; }).join('') + '</div>';
+    var S = A.summary[t];
+    h += '<h2 style="font-size:19px;margin:10px 0 2px">' + esc(t) + '：' + S.supervisors + ' 位主治帶過，共 ' + S.days + ' 天；' + (S.hi.length || S.lo.length ? '偏多 ' + S.hi.length + ' 位、偏少 ' + S.lo.length + ' 位' : '沒有明顯不均') + '</h2>';
+    h += '<div class="legend"><span><i class="dot" style="background:var(--teal)"></i>實際天數</span><span><i class="dot" style="background:var(--hi)"></i>偏多</span><span><i class="dot" style="background:var(--lo)"></i>偏少</span><span><i style="display:inline-block;width:2px;height:14px;background:var(--ink)"></i>期望天數</span></div>';
+    if (!rows.length) { $('#v-chart').innerHTML = h + '<p class="muted">這個月沒有這類學員。</p>'; return; }
+    h += '<div class="bars">' + rows.map(function (R) {
+      var T = R.t[t];
+      return '<span class="nm">' + esc(R.name) + '</span><div class="track" title="實際 ' + T.act + '、期望 ' + f1(T.exp) + '"><i class="' + T.flag + '" style="width:' + (T.act / max * 100) + '%"></i><em style="left:calc(' + (T.exp / max * 100) + '% - 1px)"></em></div>' +
+        '<span class="v">' + T.act + ' 天 <span class="muted">／期望 ' + f1(T.exp) + '</span>' + (T.flag ? ' <b style="color:var(--' + T.flag + ')">' + (T.flag === 'hi' ? '偏多' : '偏少') + '</b>' : '') + '</span>';
+    }).join('') + '</div>';
+    $('#v-chart').innerHTML = h;
+  }
+  // 主治每一天的班與帶到的學員：主治 → 日 → [{ code, period, tr: [{ name, t }] }]（日曆、需要調整的清單、匯出共用）
+  function attDays() {
+    var by = {};
+    A.attShifts.forEach(function (s) { var x = (by[s.att] = by[s.att] || {}); (x[s.d] = x[s.d] || []).push({ code: s.code, period: s.period, tr: [] }); });
+    A.pairs.forEach(function (p) { var x = by[p.att] && by[p.att][p.d]; if (!x) return; var c = x.filter(function (z) { return z.code === p.code; })[0]; if (c) c.tr.push({ name: p.tr, t: titleOf(p.type) }); });
+    return by;
+  }
+  function loadOf(by, att, d) { return ((by[att] || {})[d] || []).reduce(function (t, c) { return t + c.tr.length; }, 0); }
+  function siteOf(code) { var m = /^[柳佳郭旗]/.exec(code); return m ? m[0] : ''; }
+  // 需要調整的班：無主治（學員有班、同代號沒有主治）、主治當天帶 4 位以上、3 位（各類學員都算，和日曆顏色一樣）。
+  //   「可挪到」：同一天、同時段、同院區，這類學員本月排過的班別裡，主治當天只帶 0–2 位學員的班
+  // 各類學員本月排過的班別（「可挪到」只列這類學員排過的班別）
+  function usedCodes() { var u = {}; A.pairs.concat(A.unmatched).forEach(function (p) { var t = titleOf(p.type); (u[t] = u[t] || {})[p.code] = 1; }); return u; }
+  function issueList() {
+    var by = attDays(), usedBy = usedCodes();
+    var kinds = function (tr) { return tr.map(function (q) { return q.t; }).filter(function (t, i, a) { return a.indexOf(t) === i; }); };
+    function alts(d, period, code, not, types) {
+      var seen = {};
+      return A.attShifts.filter(function (s) {
+        return s.d === d && s.period === period && s.att !== not && siteOf(s.code) === siteOf(code) && types.some(function (t) { return usedBy[t] && usedBy[t][s.code]; });
+      }).map(function (s) { return { att: s.att, code: s.code, n: loadOf(by, s.att, d), fit: types.filter(function (t) { return usedBy[t] && usedBy[t][s.code]; }) }; }).filter(function (x) {
+        var k = x.att + '|' + x.code; if (x.n > 2 || seen[k]) return false; seen[k] = 1; return true;
+      }).sort(function (a, b) { return a.n - b.n || a.code.localeCompare(b.code) || a.att.localeCompare(b.att, 'zh-Hant'); });
+    }
+    var out = { none: [], n4: [], n3: [], n2: [], idle: {} }, nk = {};
+    A.unmatched.forEach(function (u) {
+      var k = u.d + '|' + u.code, x = nk[k];
+      if (!x) { x = nk[k] = { kind: 'none', k: '__none|' + u.d, d: u.d, wd: u.wd, code: u.code, period: u.period, tr: [] }; out.none.push(x); }
+      x.tr.push({ name: u.tr, t: titleOf(u.type) });
+    });
+    out.none.forEach(function (x) { var ty = kinds(x.tr); x.moves = [{ code: x.code, period: x.period, types: ty, alts: alts(x.d, x.period, x.code, null, ty) }]; });
+    Object.keys(by).forEach(function (att) {
+      Object.keys(by[att]).forEach(function (dk) {
+        var d = +dk, n = loadOf(by, att, d);
+        if (n < 3) return;
+        var cs = by[att][d].filter(function (c) { return c.tr.length; }), kind = n >= 4 ? 'n4' : 'n3';
+        out[kind].push({ kind: kind, k: att + '|' + d, d: d, wd: EDCore.weekdayOf(M.year, M.month, d), att: att, n: n, shifts: cs,
+          moves: cs.map(function (c) { var ty = kinds(c.tr); return { code: c.code, period: c.period, types: ty, alts: alts(d, c.period, c.code, att, ty) }; }) });
+      });
+    });
+    // 帶 2 位、同時段有主治沒帶學員：可以分擔（只列沒帶學員的主治）
+    Object.keys(by).forEach(function (att) {
+      Object.keys(by[att]).forEach(function (dk) {
+        var d = +dk; if (loadOf(by, att, d) !== 2) return;
+        var cs = by[att][d].filter(function (c) { return c.tr.length; });
+        var moves = cs.map(function (c) { var ty = kinds(c.tr); return { code: c.code, period: c.period, types: ty, alts: alts(d, c.period, c.code, att, ty).filter(function (a) { return a.n === 0; }) }; });
+        if (!moves.some(function (m) { return m.alts.length; })) return;
+        out.n2.push({ kind: 'n2', k: att + '|' + d, d: d, wd: EDCore.weekdayOf(M.year, M.month, d), att: att, n: 2, shifts: cs, moves: moves, free: true });
+      });
+    });
+    // 日曆上標出「可以分擔的主治」：被列為可挪到、而且這天沒帶學員
+    out.none.concat(out.n4, out.n3, out.n2).forEach(function (x) { x.moves.forEach(function (m) { m.alts.forEach(function (a) { if (a.n === 0) out.idle[a.att + '|' + x.d] = 1; }); }); });
+    // 無主治：○D／○E／○N 最常見，放最前面；同一個班別排在一起（院外的班已經不列入）
+    var grp = function (c) { return /^○/.test(c) ? 0 : siteOf(c) ? 2 : 1; };
+    out.none.sort(function (a, b) { return grp(a.code) - grp(b.code) || a.code.localeCompare(b.code) || a.d - b.d; });
+    ['n4', 'n3', 'n2'].forEach(function (k) { out[k].sort(function (a, b) { return a.d - b.d || a.att.localeCompare(b.att, 'zh-Hant'); }); });
+    return out;
+  }
+  function trHtml(tr) { return tr.map(function (q) { return '<span class="tn"><b class="tg t-' + TK[q.t] + '" title="' + esc(q.t) + '">' + TS[q.t] + '</b>' + esc(q.name) + '</span>'; }).join('、'); }
+  function moveHtml(m, multi, free) {
+    if (free && !m.alts.length) return '';
+    return '<div class="mv">' + (multi ? '<code>' + esc(m.code) + '</code>' : '') + (free ? '可以分擔（' + esc(m.period) + '，沒帶學員）：' : '可挪到（' + esc(m.period) + '）：') + (m.alts.length ? m.alts.map(function (a) {
+      var part = a.fit.length < m.types.length;     // 這一班的學員不是每一類都排過這個班別：標出適合哪幾類
+      return '<span class="alt' + (a.n === 0 ? ' free' : '') + '" title="' + esc(a.att + ' 這天' + (a.n ? '帶 ' + a.n + ' 位學員' : '沒帶學員，可以分擔') + (part ? '；適合' + a.fit.join('、') : '')) + '"><b>' + esc(a.code) + '</b>' + esc(a.att) + '<small>' + (a.n ? a.n + ' 位' : '沒帶') + '</small>' +
+        (part ? '<i class="fit">' + a.fit.map(function (t) { return '<b class="t-' + TK[t] + '">' + TS[t] + '</b>'; }).join('') + '</i>' : '') + '</span>';
+    }).join('') : '<span>同時段沒有只帶 0–2 位學員的班</span>') + '</div>';
+  }
+  function issueSummary(I) {
+    if (!I.none.length && !I.n4.length && !I.n3.length && !I.n2.length) return '<p class="isum ok">沒有無主治的班，也沒有主治當天帶 3 位以上學員；帶 2 位的班同時段也沒有空著的主治。</p>';
+    return '<p class="isum"><b>需要調整：</b>' + (I.none.length ? '<span class="swn">無主治 ' + I.none.length + ' 班</span>' : '') +
+      (I.n4.length ? '<span class="sw4">4 位以上 ' + I.n4.length + ' 格</span>' : '') + (I.n3.length ? '<span class="sw3">3 位 ' + I.n3.length + ' 格</span>' : '') +
+      (I.n2.length ? '<span class="sw2">2 位、同時段有主治沒帶 ' + I.n2.length + ' 格</span>' : '') +
+      '<button type="button" class="lnk" data-go="issues">清單與可挪到的班（日曆下方）↓</button></p>';
+  }
+  function issuesHtml(I) {
+    var dl = function (x) { return M.month + '/' + x.d + '（' + x.wd + '）'; };
+    var sec = function (k, title, sub, items, li) {
+      return '<h3 class="ih ' + k + '">' + title + '（' + items.length + '）<span>' + sub + '</span></h3>' +
+        (items.length ? '<ul class="iss">' + items.map(li).join('') + '</ul>' : '<p class="muted small">沒有。</p>');
+    };
+    var over = function (x) {
+      var multi = x.shifts.length > 1;
+      return '<li><button type="button" class="loc" data-loc="' + esc(x.k) + '" title="在日曆上找到這一格">' + dl(x) + ' ' + esc(x.att) + '</button><span class="what">帶 ' + x.n + ' 位：</span>' +
+        x.shifts.map(function (c) { return '<code>' + esc(c.code) + '</code>' + trHtml(c.tr); }).join('；') + x.moves.map(function (m) { return moveHtml(m, multi, x.free); }).join('') + '</li>';
+    };
+    return '<section class="issues" id="issues"><h2>需要調整的班</h2>' +
+      '<p class="small muted">各類學員都算（和日曆顏色一樣）' + (st.period === 'all' ? '' : '，目前只看' + esc(st.period)) + '。「可挪到」＝同一天、同時段、同院區，這類學員本月排過的班別裡，主治這天只帶 0–2 位學員的班（後面是他這天帶的人數；綠框＝這天沒帶學員；最後的字母＝只適合哪幾類學員）。點日期會跳到日曆上那一格。</p>' +
+      sec('none', '無主治', '學員有班、同代號沒有主治（多半是 ○D／○E／○N）', I.none, function (x) {
+        var fel = x.tr.filter(function (q) { return q.t === '急診住院醫師' || q.t === '外訓住院醫師'; }).map(function (q) { return q.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
+        return '<li><button type="button" class="loc" data-loc="' + esc(x.k) + '" title="在日曆上找到這一格">' + dl(x) + ' ' + esc(x.code) + '</button><span class="what">' + esc(x.period) + '沒有主治：</span>' + trHtml(x.tr) + moveHtml(x.moves[0], false) +
+          (fel.length ? '<div class="mv fel">' + fel.map(function (n) { return '<button type="button" class="lnk" data-fellow="' + esc(n) + '">' + esc(n) + ' 是兼主治的住院醫師？改成主治</button>'; }).join('') + '</div>' : '') + '</li>';
+      }) + sec('n4', '主治這天帶 4 位以上', '日曆淡紅', I.n4, over) + sec('n3', '主治這天帶 3 位', '日曆淡黃', I.n3, over) +
+      sec('n2', '主治這天帶 2 位，同時段有主治沒帶學員', '日曆淡藍；綠色虛線框＝可以分擔的主治', I.n2, over) + '</section>';
+  }
+  function renderCal() {
+    var mode = st.calMode, sel = st.calTitle, dim = M.daysInMonth, I = issueList();
+    var h = '<div class="ctl" style="margin-top:0"><div class="chips">' + [['att', '依主治'], ['tr', '依學員']].map(function (x) { return '<button type="button" class="chip" data-cm="' + x[0] + '" aria-pressed="' + (mode === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips">' + [['all', '全部學員']].concat(TITLES.map(function (t) { return [t, t]; })).map(function (x) { return '<button type="button" class="chip" data-cs="' + esc(x[0]) + '" aria-pressed="' + (sel === x[0]) + '">' + (x[0] === 'all' ? '' : titleChip(x[0]) + ' ') + esc(x[1]) + '</button>'; }).join('') + '</div></div>';
+    h += issueSummary(I);
+    h += '<div class="legend">' + TITLES.map(function (t) { return '<span><b class="t-' + TK[t] + '">' + TS[t] + '</b>' + esc(t) + '</span>'; }).join('') + '<span>框線＝有選取的學員類別</span>' +
+      (mode === 'att' ? '<span class="sw3">淡黃＝當天帶 3 位學員</span><span class="sw4">淡紅＝4 位以上</span><span class="sw2">淡藍＝帶 2 位、同時段有主治沒帶</span><span class="swi">綠框＝可以分擔（沒帶學員）</span>' + (A.unmatched.length ? '<span class="swn">橘底虛線＝無主治（最上面一列）</span>' : '') : '') +
+      (mode === 'tr' ? '<span class="swn">橘底虛線＝無主治（找不到同代號主治）</span>' : '') + '</div>';
+    var head = '<tr><th>' + (mode === 'att' ? '主治' : '學員') + '</th>', we = {};
+    for (var d = 1; d <= dim; d++) {
+      var w = EDCore.weekdayOf(M.year, M.month, d); we[d] = w === '六' || w === '日';
+      head += '<th class="' + (we[d] ? 'we' : '') + '">' + d + '<br><span class="muted">' + w + '</span></th>';
+    }
+    head += '</tr>';
+    var body = '';
+    if (mode === 'att') {
+      var by = attDays(), n2k = {};
+      I.n2.forEach(function (x) { n2k[x.k] = 1; });
+      var rows = A.rows.filter(function (R) { return R.elig > 0; }).sort(function (a, b) { return b.total - a.total || a.name.localeCompare(b.name, 'zh-Hant'); });
+      // 最上面一列：學員有班、同代號沒有主治
+      if (A.unmatched.length) {
+        var nb = {};
+        A.unmatched.forEach(function (u) { var x = (nb[u.d] = nb[u.d] || {}); (x[u.code] = x[u.code] || []).push({ name: u.tr, t: titleOf(u.type) }); });
+        body += '<tr class="nonerow"><td><b>無主治</b><br><span class="small">學員有班</span></td>';
+        for (var d0 = 1; d0 <= dim; d0++) {
+          var z = nb[d0], zc = z ? Object.keys(z) : [];
+          body += '<td data-k="__none|' + d0 + '" class="' + (we[d0] ? 'we ' : '') + (z ? 'none' : '') + '"' +
+            (z ? ' title="' + esc(zc.map(function (c) { return c + ' 沒有主治：' + z[c].map(function (q) { return q.name + '（' + q.t + '）'; }).join('、'); }).join('\n')) + '"' : '') + '>' +
+            zc.map(function (c) { return '<span class="cd">' + esc(c) + '</span>' + z[c].map(function (q) { return '<span class="tg t-' + TK[q.t] + '">' + TS[q.t] + '</span>'; }).join(''); }).join('') + '</td>';
+        }
+        body += '</tr>';
+      }
+      body += rows.map(function (R) {
+        var x = by[R.name] || {}, tr = '<tr><td><b>' + esc(R.name) + '</b></td>';
+        for (var d = 1; d <= dim; d++) {
+          var cs = x[d] || [], has = cs.some(function (c) { return c.tr.some(function (q) { return sel === 'all' || q.t === sel; }); });
+          var n = loadOf(by, R.name, d);   // 這一天帶幾位學員（各類學員都算）
+          var key = R.name + '|' + d, idle = !!I.idle[key];
+          var tip = cs.map(function (c) { return c.code + (c.tr.length ? '：' + c.tr.map(function (q) { return q.name + '（' + q.t + '）'; }).join('、') : ''); }).join('\n') + (n >= 3 ? '\n共 ' + n + ' 位學員' : '') +
+            (n2k[key] ? '\n帶 2 位，同時段有主治沒帶學員' : '') + (idle ? '\n這天沒帶學員，可以分擔同時段的學員' : '');
+          tr += '<td data-k="' + esc(key) + '" class="' + (we[d] ? 'we ' : '') + (has ? 'mark ' : '') + (n >= 4 ? 'n4' : n === 3 ? 'n3' : n2k[key] ? 'n2' : '') + (idle ? ' idle' : '') + '" title="' + esc(tip) + '">' + cs.map(function (c) {
+            return '<span class="cd">' + esc(c.code) + '</span>' + c.tr.map(function (q) { return '<span class="tg t-' + TK[q.t] + '">' + TS[q.t] + '</span>'; }).join('');
+          }).join('') + '</td>';
+        }
+        return tr + '</tr>';
+      }).join('');
+    } else {
+      var tby = {};
+      A.pairs.forEach(function (p) { var x = (tby[p.tr] = tby[p.tr] || {}); var c = (x[p.d] = x[p.d] || { code: p.code, atts: [], miss: false }); c.atts.push(p.att); });
+      A.unmatched.forEach(function (p) { var x = (tby[p.tr] = tby[p.tr] || {}); x[p.d] = { code: p.code, atts: [], miss: true }; });
+      var trs = A.trRows.filter(function (r) { return sel === 'all' || r.title === sel; });
+      body = trs.map(function (r) {
+        var x = tby[r.name] || {}, tr = '<tr><td><span class="tg t-' + TK[r.title] + '" style="font-weight:700">' + TS[r.title] + '</span> <b>' + esc(r.name) + '</b></td>';
+        for (var d = 1; d <= dim; d++) {
+          var c = x[d];
+          tr += '<td class="' + (we[d] ? 'we ' : '') + (c && c.miss ? 'miss' : '') + '" title="' + esc(c ? c.code + '：' + (c.atts.join('、') || '無主治（找不到同代號主治）') : '') + '">' +
+            (c ? '<span class="cd">' + esc(c.code) + '</span>' + esc(c.atts.map(function (a) { return a.slice(0, 3); }).join(' ')) : '') + '</td>';
+        }
+        return tr + '</tr>';
+      }).join('');
+    }
+    h += '<div class="calwrap" tabindex="0" aria-label="日曆：按住滑鼠拖曳可以上下左右移動，點一下後也可以用方向鍵"><table class="cal"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+    h += '<p class="small muted">按住滑鼠拖曳就能上下左右移動，不用拉捲軸；點一下日曆後也可以用方向鍵。游標停在格子上可看到完整姓名。</p>';
+    h += issuesHtml(I);
+    $('#v-cal').innerHTML = h;
+  }
+  // 清單點日期：跳到日曆上那一格（必要時切到「依主治」），閃一下
+  function locate(k) {
+    if (st.calMode !== 'att') { st.calMode = 'att'; save(); renderCal(); }
+    var td = null;
+    Array.prototype.forEach.call(document.querySelectorAll('#v-cal td[data-k]'), function (x) { if (!td && x.getAttribute('data-k') === k) td = x; });
+    if (!td) return;
+    var w = td.closest('.calwrap'), first = w.querySelector('tbody td'), head = w.querySelector('thead');
+    var fw = first ? first.getBoundingClientRect().width : 0, hh = head ? head.getBoundingClientRect().height : 0;
+    var r = td.getBoundingClientRect(), wr = w.getBoundingClientRect();
+    w.scrollLeft += (r.left - wr.left) - fw - Math.max(0, (w.clientWidth - fw - r.width) / 2);
+    w.scrollTop += (r.top - wr.top) - hh - Math.max(0, (w.clientHeight - hh - r.height) / 2);
+    w.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    td.classList.remove('flash'); void td.offsetWidth; td.classList.add('flash');
+    clearTimeout(locate.h); locate.h = setTimeout(function () { td.classList.remove('flash'); }, 3400);
+    try { w.focus({ preventScroll: true }); } catch (e) { /* 舊瀏覽器 */ }
+  }
+  function reduceMotion() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  /* ---------- 日曆：按住滑鼠拖曳就能上下左右移動（不用拉捲軸）；點一下日曆後也可以用方向鍵 ---------- */
+  var drag = null;
+  document.addEventListener('mousedown', function (e) {
+    var w = e.target.closest && e.target.closest('.calwrap');
+    if (!w || e.button !== 0 || e.target === w) return;          // 點在捲軸上：照瀏覽器原本的方式
+    drag = { w: w, x: e.clientX, y: e.clientY, l: w.scrollLeft, t: w.scrollTop, moved: false };
+    e.preventDefault();                                            // 拖曳時不要選到文字
+    try { w.focus({ preventScroll: true }); } catch (x) { w.focus(); }
+  });
+  window.addEventListener('mousemove', function (e) {
+    if (!drag) return;
+    if (!e.buttons) { endDrag(); return; }                         // 在視窗外放開了
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+    if (!drag.moved) { drag.moved = true; drag.w.classList.add('drag'); }
+    drag.w.scrollLeft = drag.l - dx; drag.w.scrollTop = drag.t - dy;
+  });
+  function endDrag() { if (!drag) return; drag.w.classList.remove('drag'); drag = null; }
+  window.addEventListener('mouseup', endDrag);
+  window.addEventListener('blur', endDrag);
+  function renderTr() {
+    var h = '<p class="small muted">每位學員本月跟過幾位主治、最常跟誰。同一位主治占 40% 以上（且至少 5 班）會標「集中」，代表這位學員看到的帶法比較單一。</p>';
+    h += '<div class="scroll"><table><thead><tr><th>學員</th><th>職稱</th><th class="n">臨床班</th><th class="n">找不到主治</th><th class="n">跟過的主治</th><th>最常跟的主治</th><th>全部主治（次數）</th></tr></thead><tbody>';
+    h += A.trRows.map(function (r) {
+      var all = Object.keys(r.byAtt).sort(function (a, b) { return r.byAtt[b] - r.byAtt[a] || a.localeCompare(b, 'zh-Hant'); }).map(function (a) { return esc(a) + ' ' + r.byAtt[a]; }).join('、');
+      return '<tr><td style="white-space:nowrap"><b>' + esc(r.name) + '</b></td><td><span class="badge t-' + TK[r.title] + '">' + esc(r.title) + (r.type === 'PGY1' || r.type === 'PGY2' ? ' ' + r.type.slice(3) : '') + '</span></td><td class="n">' + r.total + '</td>' +
+        '<td class="n' + (r.miss ? ' warn' : '') + '">' + (r.miss || '') + '</td><td class="n">' + r.atts + '</td>' +
+        '<td>' + (r.top ? esc(r.top) + ' ' + r.topN + ' 班（' + Math.round(r.share * 100) + '%）' + (r.conc ? ' <span class="badge" style="color:var(--hi)">集中</span>' : '') : '—') + '</td><td class="small">' + all + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+    $('#v-tr').innerHTML = h;
+  }
+  /* ---------- 分布建議：帶得比較多的主治、常跟同一位主治的學員 ----------
+   * 只換同一天、同時段、同院區的區域（例如都是小夜，換到另一區），不改任何人的上班日期與時段。
+   * 建議依序在一份「虛擬班表」上套用，彼此不衝突；要不要調整由排班的人決定。 */
+  function balance() {
+    var used = usedCodes(), repMin = st.repMin || 3, rowOf = {};
+    A.rows.forEach(function (R) { rowOf[R.name] = R; });
+    var slots = {}, byDay = {}, trSlot = {}, ttype = {}, cnt = {};
+    A.attShifts.forEach(function (s) {
+      var k = s.d + '|' + s.code, x = slots[k];
+      if (!x) { x = slots[k] = { k: k, d: s.d, code: s.code, period: s.period, site: siteOf(s.code), atts: [], trs: [] }; (byDay[s.d] = byDay[s.d] || []).push(x); }
+      if (x.atts.indexOf(s.att) < 0) x.atts.push(s.att);
+    });
+    A.pairs.forEach(function (p) { var k = p.d + '|' + p.code, x = slots[k]; if (!x) return; if (x.trs.indexOf(p.tr) < 0) x.trs.push(p.tr); trSlot[p.tr + '|' + p.d] = k; ttype[p.tr] = titleOf(p.type); });
+    var add = function (a, t, v) { var o = cnt[a] = cnt[a] || {}; o[t] = (o[t] || 0) + v; };
+    Object.keys(slots).forEach(function (k) { var x = slots[k]; x.atts.forEach(function (a) { x.trs.forEach(function (t) { add(a, t, 1); }); }); });
+    var c = function (a, t) { return (cnt[a] && cnt[a][t]) || 0; };
+    var load = function (a, d) { return (byDay[d] || []).reduce(function (n, S) { return n + (S.atts.indexOf(a) >= 0 ? S.trs.length : 0); }, 0); };
+    var usable = function (t, code) { return !!(used[t] && used[t][code]); };
+    var cands = function (X, S1) { return (byDay[S1.d] || []).filter(function (S2) { return S2 !== S1 && S2.period === S1.period && S2.site === S1.site && S2.atts.length && usable(ttype[X], S2.code); }); };
+    var hiFor = function (a, t) { var R = rowOf[a], T = R && R.t[t]; return !!(T && T.flag === 'hi'); };
+    function move(X, S1, S2) {
+      S1.atts.forEach(function (a) { add(a, X, -1); }); S2.atts.forEach(function (a) { add(a, X, 1); });
+      S1.trs.splice(S1.trs.indexOf(X), 1); S2.trs.push(X); trSlot[X + '|' + S1.d] = S2.k;
+    }
+    var sugg = [], heavy = [], reps = [];
+    function note(kind, X, S1, A1, S2, B, Y) {
+      var s = { kind: kind, d: S1.d, period: S1.period, tr: X, t: ttype[X], from: { code: S1.code, att: A1 }, to: { code: S2.code, att: B, n: load(B, S1.d) } };
+      if (Y) { s.swap = { tr: Y, t: ttype[Y] }; move(X, S1, S2); move(Y, S2, S1); } else move(X, S1, S2);
+      sugg.push(s); return s;
+    }
+    // 一、偏多的主治：挑他這天只帶一位這類學員的日子，挪到同時段、這天最多帶 1 位、不是偏多的主治
+    A.rows.forEach(function (R) {
+      TITLES.forEach(function (t) {
+        var T = R.t[t]; if (!T || T.flag !== 'hi') return;
+        var need = Math.max(1, Math.ceil(T.diff - 1)), done = [];
+        T.days.slice().sort(function (a, b) { return load(R.name, b) - load(R.name, a) || a - b; }).forEach(function (d) {
+          if (done.length >= need) return;
+          var xs = [];
+          (byDay[d] || []).forEach(function (S) { if (S.atts.length === 1 && S.atts[0] === R.name) S.trs.forEach(function (x) { if (ttype[x] === t) xs.push({ x: x, S: S }); }); });
+          if (xs.length !== 1) return;                  // 這天帶 2 位以上同類學員：挪一位也不會少一天
+          var X = xs[0].x, S1 = xs[0].S, best = null;
+          cands(X, S1).forEach(function (S2) {
+            if (S2.atts.indexOf(R.name) >= 0) return;
+            var B = S2.atts[0], lb = load(B, d), TB = rowOf[B] && rowOf[B].t[t];
+            if (lb > 1 || hiFor(B, t)) return;
+            var score = (TB ? TB.diff : -1) * 2 + lb + c(B, X) * 1.5;      // 越小越好：對方偏少、這天人少、還沒跟過
+            if (!best || score < best.score) best = { S2: S2, B: B, score: score };
+          });
+          if (best) done.push(note('heavy', X, S1, R.name, best.S2, best.B));
+        });
+        heavy.push({ att: R.name, t: t, act: T.act, exp: T.exp, diff: T.diff, need: need, sugg: done });
+      });
+    });
+    heavy.sort(function (a, b) { return b.diff - a.diff; });
+    // 二、常跟同一位主治：同一位主治帶同一位學員 ≥ repMin 班（隨機分配時，一個月同一組通常不到 1 班）
+    A.trRows.forEach(function (r) {
+      Object.keys(r.byAtt).forEach(function (a) {
+        var n = r.byAtt[a]; if (n < repMin) return;
+        reps.push({ tr: r.name, t: r.title, att: a, n: n, share: n / Math.max(1, r.matched) });
+      });
+    });
+    reps.sort(function (a, b) { return b.n - a.n || TITLES.indexOf(a.t) - TITLES.indexOf(b.t) || a.tr.localeCompare(b.tr, 'zh-Hant'); });
+    reps.forEach(function (rp) {
+      var X = rp.tr, A1 = rp.att, list = [];
+      rp.before = c(A1, X);                                // 前面「偏多」的建議可能已經讓他們少一起幾班
+      var need = function () { return c(A1, X) - (repMin - 1); };
+      var days = Object.keys(byDay).map(Number).sort(function (a, b) { return a - b; }).filter(function (d) { var S = slots[trSlot[X + '|' + d]]; return S && S.atts.indexOf(A1) >= 0; });
+      days.forEach(function (d) {
+        if (need() <= 0) return;
+        var S1 = slots[trSlot[X + '|' + d]]; if (!S1 || S1.atts.indexOf(A1) < 0) return;
+        var cur = c(A1, X), best = null;
+        cands(X, S1).forEach(function (S2) {
+          if (S2.atts.indexOf(A1) >= 0) return;
+          var B = S2.atts[0], cb = c(B, X);
+          if (cb + 1 >= cur) return;                        // 換過去要明顯比較少
+          S2.trs.forEach(function (Y) {                    // 對調（兩區人數不變，優先）
+            if (Y === X || !usable(ttype[Y], S1.code)) return;
+            if (ttype[X] !== ttype[Y] && (hiFor(B, ttype[X]) || S1.atts.some(function (a) { return hiFor(a, ttype[Y]); }))) return;   // 不要讓偏多的主治再多帶一類
+            var ya = Math.max.apply(null, S1.atts.map(function (a) { return c(a, Y); })), yb = c(B, Y);
+            if (ya + 1 >= repMin) return;                    // 不要讓對方的學員變成常跟 A1
+            var gain = (cur - 1 - cb) + (yb - 1 - ya) + 0.5;
+            if (gain > 0.5 && (!best || gain > best.gain)) best = { S2: S2, B: B, Y: Y, gain: gain };
+          });
+          var lb = load(B, d);                             // 挪過去：對方這天最多帶 1 位、不是偏多
+          if (lb <= 1 && !hiFor(B, ttype[X])) { var g = (cur - 1 - cb) - lb * 0.3; if (!best || g > best.gain) best = { S2: S2, B: B, gain: g }; }
+        });
+        if (best) list.push(note('rep', X, S1, A1, best.S2, best.B, best.Y));
+      });
+      rp.sugg = list; rp.left = Math.max(0, need());
+    });
+    return { heavy: heavy, reps: reps, sugg: sugg, repMin: repMin };
+  }
+  function suggHtml(s) {
+    var dl = M.month + '/' + s.d + '（' + EDCore.weekdayOf(M.year, M.month, s.d) + '）' + s.period;
+    var nm = function (x, t) { return '<span class="tn"><b class="tg t-' + TK[t] + '" title="' + esc(t) + '">' + TS[t] + '</b>' + esc(x) + '</span>'; };
+    var h = '<li><button type="button" class="loc" data-loc="' + esc(s.from.att + '|' + s.d) + '" title="在日曆上找到這一格">' + dl + '</button>';
+    if (s.swap) h += nm(s.tr, s.t) + '<span class="arrow">→</span><code>' + esc(s.to.code) + '</code>' + esc(s.to.att) + '；' + nm(s.swap.tr, s.swap.t) + '<span class="arrow">→</span><code>' + esc(s.from.code) + '</code>' + esc(s.from.att) + '<span class="muted small">（對調，兩區人數不變）</span>';
+    else h += nm(s.tr, s.t) + '：<code>' + esc(s.from.code) + '</code>' + esc(s.from.att) + '<span class="arrow">→</span><code>' + esc(s.to.code) + '</code>' + esc(s.to.att) + '<span class="muted small">（' + esc(s.to.att) + ' 這天原本 ' + (s.to.n ? s.to.n + ' 位' : '沒帶學員') + '）</span>';
+    return h + '</li>';
+  }
+  function byDate(list) { return list.slice().sort(function (a, b) { return a.d - b.d; }); }
+  function renderBal() {
+    var B = balance(), h = '<div class="bal">';
+    h += '<p class="small muted">提醒帶得比較多的主治，以及常跟同一位主治的學員，並建議怎麼調：<b>只換同一天、同時段、同院區的區域（例如都是小夜，換到另一區），不改任何人的上班日期與時段</b>；學員要排過那個班別才會列。建議是依序算的，全部照做也不會互相衝突；要不要調整由排班的人決定' + (st.period === 'all' ? '' : '（目前只看' + esc(st.period) + '）') + '。</p>';
+    h += '<div class="ctl" style="margin:6px 0"><span class="small">同一位主治帶同一位學員</span><div class="chips">' + [3, 4, 5, 6].map(function (n) { return '<button type="button" class="chip" data-rep="' + n + '" aria-pressed="' + (B.repMin === n) + '">' + n + ' 班以上</button>'; }).join('') + '</div><span class="small muted">要提醒</span></div>';
+    h += '<h2 style="font-size:19px;margin:18px 0 2px">帶得比較多的主治（' + B.heavy.length + '）</h2><p class="small muted">「偏多」和「主治分配」頁同一個判斷：比期望多 2 天以上，而且超出隨機分配的正常起伏。</p>';
+    h += B.heavy.length ? B.heavy.map(function (x) {
+      return '<h3>' + esc(x.att) + ' <span class="badge t-' + TK[x.t] + '">' + esc(x.t) + '</span><span>' + x.act + ' 天，期望 ' + f1(x.exp) + '，偏多 +' + f1(x.diff) + '；建議少帶 ' + x.need + ' 天</span></h3>' +
+        (x.sugg.length ? '<ul class="iss">' + byDate(x.sugg).map(suggHtml).join('') + '</ul>' + (x.sugg.length < x.need ? '<p class="small muted">其他日子同時段沒有適合挪過去的主治（對方這天最多帶 1 位、而且不是偏多）。</p>' : '') :
+          '<p class="small muted">同一天同時段沒有適合挪過去的主治（對方這天最多帶 1 位、而且不是偏多；或這天他帶 2 位以上同類學員，挪一位也不會少一天）。</p>');
+    }).join('') : '<p class="muted">沒有偏多的主治。</p>';
+    h += '<h2 style="font-size:19px;margin:22px 0 2px">常跟同一位主治的學員（' + B.reps.length + '）</h2><p class="small muted">同一位主治帶同一位學員 ' + B.repMin + ' 班以上（隨機分配時，一個月同一組通常不到 1 班）。優先建議和同時段另一區的學員對調（兩區人數不變），其次才是挪過去。</p>';
+    h += B.reps.length ? B.reps.map(function (x) {
+      return '<h3><span class="tn"><b class="tg t-' + TK[x.t] + '">' + TS[x.t] + '</b>' + esc(x.tr) + '</span> 跟 ' + esc(x.att) + '<span>' + x.n + ' 班（占這位學員 ' + Math.round(x.share * 100) + '% 的班）</span></h3>' +
+        (x.n > x.before ? '<p class="small muted">上面「帶得比較多的主治」的建議已經讓他們少一起 ' + (x.n - x.before) + ' 班' + (x.before < B.repMin && !x.sugg.length ? '，照做就低於提醒標準。' : '。') + '</p>' : '') +
+        (x.sugg.length ? '<ul class="iss">' + byDate(x.sugg).map(suggHtml).join('') + '</ul>' : '') +
+        (x.left ? '<p class="small muted">' + (x.sugg.length ? '照做後還差 ' + x.left + ' 班才低於提醒標準；' : '') + '其他日子同時段沒有可以對調或挪過去的班。</p>' : '');
+    }).join('') : '<p class="muted">沒有學員常跟同一位主治。</p>';
+    $('#v-bal').innerHTML = h + '</div>';
+  }
+  function renderCheck() {
+    var h = '<h2 style="font-size:19px">讀到的資料</h2><ul>';
+    h += '<li>總班表：' + esc(files.main.name) + '（' + files.main.items.map(function (x) { return esc(x.sheet) + '→' + (x.kind === 'VS' ? '主治' : x.kind === 'R' ? '住院醫師' : x.kind); }).join('、') + '）</li>';
+    h += '<li>UGY 班表：' + (files.ugy ? esc(files.ugy.name) + '（讀到月份：' + files.ugy.items.map(function (x) { return esc(x.sheet); }).join('、') + '）' : '未載入') + '</li>';
+    h += '<li>主治 ' + M.attendings.length + ' 位；學員 ' + TITLES.map(function (t) { return esc(t) + ' ' + A.trRows.filter(function (r) { return r.title === t; }).length; }).join('、') + '</li></ul>';
+    var warns = (M.warnings || []).slice();
+    if (M.duplicateSlots.length) warns.push('同一天同代號有兩位主治：' + M.duplicateSlots.map(function (x) { return x.key.replace('|', ' ') + '（' + x.names.join('、') + '）'; }).join('；'));
+    h += '<h2 style="font-size:19px">提醒</h2>' + (warns.length ? '<ul>' + warns.map(function (w) { return '<li class="warn">' + esc(w) + '</li>'; }).join('') + '</ul>' : '<p class="muted">沒有需要注意的地方。</p>');
+    var ov = st.overrides, roles = ['主治', '急診R', '他科R', 'PGY1', 'PGY2', 'UGY', '牙科intern', '排除'], rl = { '急診R': '急診住院醫師', '他科R': '外訓住院醫師', '牙科intern': '牙科Intern' };
+    var names = (M.reviewNames || []).concat(Object.keys(ov)).filter(function (n, i, a) { return a.indexOf(n) === i; });
+    h += '<h2 style="font-size:19px">請確認身分</h2><p class="small muted">出現在主治表住院醫師區塊右側、身分看不出來的人，以及你改過身分的人。改了會立刻重算' + (WEB ? '（網頁版不儲存，重新整理後要再改一次）。' : '，也會記在這台電腦。') + '</p>';
+    var res = M.trainees.filter(function (x) { return (x.type === '急診R' || x.type === '他科R') && names.indexOf(x.name) < 0; }).sort(function (a, b) { return (M.mirrors.indexOf(b.name) >= 0) - (M.mirrors.indexOf(a.name) >= 0) || a.name.localeCompare(b.name, 'zh-Hant'); });
+    if (res.length) h += '<p class="row small"><label class="fld"><span>住院醫師兼主治（例如 fellow）</span><select data-addrole aria-label="選一位住院醫師改成主治"><option value="">選一位住院醫師改成主治…</option>' +
+      res.map(function (x) { return '<option value="' + esc(x.name) + '">' + esc(x.name) + '（' + esc(titleOf(x.type)) + (M.mirrors.indexOf(x.name) >= 0 ? '，也排在主治班表' : '') + '）</option>'; }).join('') + '</select></label></p>';
+    h += names.length ? '<div class="scroll"><table><thead><tr><th>姓名</th><th>本月班別</th><th>身分</th></tr></thead><tbody>' + names.map(function (n) {
+      var p = M.attendings.filter(function (x) { return x.name === n; })[0] || M.trainees.filter(function (x) { return x.name === n; })[0] || { shifts: [], type: '主治' };
+      var cur = ov[n] || (M.attendings.some(function (x) { return x.name === n; }) ? '主治' : p.type);
+      return '<tr><td>' + esc(n) + '</td><td class="small">' + esc(p.shifts.map(function (s) { return s.d + ':' + s.code; }).join(' ')) + '</td><td><select data-role="' + esc(n) + '" aria-label="' + esc(n) + ' 的身分">' +
+        roles.map(function (r) { return '<option value="' + r + '"' + (r === cur ? ' selected' : '') + '>' + (rl[r] || r) + '</option>'; }).join('') + '</select></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="muted">沒有需要確認的人。</p>';
+    h += '<h2 style="font-size:19px">無主治：學員有班、同代號沒有主治（' + A.unmatched.length + '）</h2>' + (A.unmatched.length ? '<p class="small muted">也列在「日曆」下方的「需要調整的班」，後面有同時段可以挪過去的班。</p>' : '');
+    h += A.unmatched.length ? '<div class="scroll"><table><thead><tr><th>日期</th><th>學員</th><th>班別</th></tr></thead><tbody>' + A.unmatched.map(function (u) {
+      return '<tr><td>' + M.month + '/' + u.d + '（' + u.wd + '）</td><td>' + esc(u.tr) + ' <span class="badge t-' + TK[titleOf(u.type)] + '">' + esc(titleOf(u.type)) + '</span></td><td>' + esc(u.code) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="muted">沒有無主治的班：每一班都找到同代號主治。</p>';
+    h += '<h2 style="font-size:19px">判讀規則</h2><ul class="small"><li>不算臨床班的代號：' + esc(EDCore.NON_CLINICAL.join(' ')) + '（「長」＝長假）</li><li>主治表裡也出現的住院醫師（同人事號或同名）只算學員：' + esc(M.mirrors.join('、') || '無') + '</li><li>牙科 Intern 同時出現在總班表與 UGY 班表時，以 UGY 班表為準。</li><li>UGY 班表用英文字母 O 打的 OD、ON、OE，對到圓圈開頭的 ○D、○N、○E；d、e、n 對到 d\'、e\'、n\'。</li></ul>';
+    $('#v-check').innerHTML = h;
+  }
+  function renderAll() {
+    if (!M) return;
+    renderCtl(); renderAtt(); renderChart(); renderCal(); renderTr(); renderBal(); renderCheck(); showTab();
+  }
+  function showTab() {
+    document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === st.tab)); });
+    ['att', 'chart', 'cal', 'tr', 'bal', 'check'].forEach(function (k) { $('#v-' + k).classList.toggle('on', k === st.tab); });
+  }
+  document.querySelector('.tabs').addEventListener('click', function (e) { var b = e.target.closest('button[data-tab]'); if (!b) return; st.tab = b.getAttribute('data-tab'); save(); showTab(); });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-period],[data-sort],[data-ct],[data-cm],[data-cs],[data-loc],[data-go],[data-fellow],[data-rep]');
+    if (!b) return;
+    if (b.hasAttribute('data-rep')) { st.repMin = +b.getAttribute('data-rep'); save(); renderBal(); return; }
+    if (b.hasAttribute('data-loc')) { locate(b.getAttribute('data-loc')); return; }
+    if (b.hasAttribute('data-fellow')) { var fw = b.getAttribute('data-fellow'); st.overrides[fw] = '主治'; save(); rebuild(); toast(fw + ' 改成主治並重算（' + (WEB ? '只在這次有效' : '記在這台電腦') + '；要改回在「資料檢查 → 請確認身分」）'); return; }
+    if (b.hasAttribute('data-go')) { var g = document.getElementById(b.getAttribute('data-go')); if (g) g.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' }); return; }
+    if (b.hasAttribute('data-period')) { st.period = b.getAttribute('data-period'); save(); A = analyze(M, st.period); renderAll(); return; }
+    if (b.hasAttribute('data-sort')) { var c = b.getAttribute('data-sort'); st.sort = { col: c, dir: st.sort.col === c ? -st.sort.dir : (c === 'name' ? 1 : -1) }; save(); renderAtt(); return; }
+    if (b.hasAttribute('data-ct')) { st.chartTitle = b.getAttribute('data-ct'); save(); renderChart(); return; }
+    if (b.hasAttribute('data-cm')) { st.calMode = b.getAttribute('data-cm'); save(); renderCal(); return; }
+    if (b.hasAttribute('data-cs')) { st.calTitle = b.getAttribute('data-cs'); save(); renderCal(); }
+  });
+  document.addEventListener('change', function (e) {
+    var s = e.target.closest && e.target.closest('select[data-role]');
+    if (s) { st.overrides[s.getAttribute('data-role')] = s.value; save(); rebuild(); toast('已改身分並重算'); return; }
+    var ar = e.target.closest && e.target.closest('select[data-addrole]');
+    if (ar && ar.value) { st.overrides[ar.value] = '主治'; save(); rebuild(); toast(ar.value + ' 改成主治並重算'); return; }
+    if (e.target.id === 'teach') { st.teach = e.target.checked; save(); rebuild(); }
+  });
+
+  /* ---------- 匯出 ---------- */
+  $('#export').onclick = function () {
+    if (!A) return;
+    var wb = XLSX.utils.book_new();
+    var head = ['主治', '可帶學員的天數'];
+    TITLES.forEach(function (t) { head.push(t + ' 實際天數', t + ' 期望', t + ' 差異', t + ' 判讀'); });
+    head.push('有學員的天數');
+    var rows = [head].concat(sortRows(A.rows.filter(function (R) { return R.elig > 0; })).map(function (R) {
+      var r = [R.name, R.elig];
+      TITLES.forEach(function (t) { var T = R.t[t]; if (!T) r.push('', '', '', ''); else r.push(T.act, Math.round(T.exp * 10) / 10, Math.round(T.diff * 10) / 10, T.flag === 'hi' ? '偏多' : T.flag === 'lo' ? '偏少' : ''); });
+      r.push(R.total); return r;
+    }));
+    var ws1 = XLSX.utils.aoa_to_sheet(rows); ws1['!cols'] = head.map(function (x, i) { return { wch: i === 0 ? 10 : 12 }; });
+    XLSX.utils.book_append_sheet(wb, ws1, '主治分配');
+    // 需要調整的班：無主治、4 位以上、3 位，與同時段可挪到的班
+    var I = issueList(), nm = function (tr) { return tr.map(function (q) { return q.name + '（' + q.t + '）'; }).join('、'); };
+    var mv = function (m) { return m.alts.map(function (a) { return a.code + ' ' + a.att + '（' + (a.n ? a.n + ' 位' : '沒帶學員') + (a.fit.length < m.types.length ? '，適合' + a.fit.join('、') : '') + '）'; }).join('、') || '（同時段沒有只帶 0–2 位的班）'; };
+    var iss = [['類別', '日期', '星期', '時段', '主治', '班別', '這天帶的學員數', '學員', '可挪到（同一天同時段、主治這天帶 0–2 位）']];
+    I.none.forEach(function (x) { iss.push(['無主治', EDCore.isoDate(M.year, M.month, x.d), x.wd, x.period, '（無）', x.code, x.tr.length, nm(x.tr), mv(x.moves[0])]); });
+    [['n4', '4 位以上'], ['n3', '3 位'], ['n2', '2 位（同時段有主治沒帶）']].forEach(function (k) {
+      I[k[0]].forEach(function (x) { x.shifts.forEach(function (c, i) { if (k[0] === 'n2' && !x.moves[i].alts.length) return; iss.push([k[1], EDCore.isoDate(M.year, M.month, x.d), x.wd, c.period, x.att, c.code, x.n, nm(c.tr), mv(x.moves[i])]); }); });
+    });
+    var wsI = XLSX.utils.aoa_to_sheet(iss); wsI['!cols'] = [{ wch: 10 }, { wch: 12 }, { wch: 5 }, { wch: 6 }, { wch: 10 }, { wch: 7 }, { wch: 8 }, { wch: 40 }, { wch: 60 }];
+    XLSX.utils.book_append_sheet(wb, wsI, '需要調整');
+    var tr = [['學員', '職稱', '臨床班', '找不到主治', '跟過的主治數', '最常跟的主治', '次數', '占比', '集中']].concat(A.trRows.map(function (r) {
+      return [r.name, r.title + (r.type === 'PGY1' || r.type === 'PGY2' ? ' ' + r.type.slice(3) : ''), r.total, r.miss, r.atts, r.top, r.topN, Math.round(r.share * 100) / 100, r.conc ? '是' : ''];
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(tr), '學員面');
+    var BL = balance(), bl = [['類別', '日期', '星期', '時段', '學員', '職稱', '原本班別', '原本主治', '建議班別', '建議主治', '對調的學員', '說明']];
+    BL.sugg.forEach(function (s) {
+      bl.push([s.kind === 'heavy' ? '偏多' : '常跟同一位', EDCore.isoDate(M.year, M.month, s.d), EDCore.weekdayOf(M.year, M.month, s.d), s.period, s.tr, s.t, s.from.code, s.from.att, s.to.code, s.to.att,
+        s.swap ? s.swap.tr + '（' + s.swap.t + '）改到 ' + s.from.code + ' ' + s.from.att : '', s.swap ? '對調，兩區人數不變' : s.to.att + ' 這天原本 ' + s.to.n + ' 位']);
+    });
+    if (bl.length === 1) bl.push(['（沒有建議）']);
+    var wsB = XLSX.utils.aoa_to_sheet(bl); wsB['!cols'] = [{ wch: 10 }, { wch: 12 }, { wch: 5 }, { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 10 }, { wch: 28 }, { wch: 20 }];
+    XLSX.utils.book_append_sheet(wb, wsB, '分布建議');
+    var dt = [['日期', '星期', '班別', '時段', '主治', '學員', '職稱']].concat(A.pairs.map(function (p) { return [p.date, p.wd, p.code, p.period, p.att, p.tr, titleOf(p.type)]; }))
+      .concat(A.unmatched.map(function (p) { return [p.date, p.wd, p.code, p.period, '（找不到）', p.tr, titleOf(p.type)]; }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dt), '配對明細');
+    var per = st.period === 'all' ? '' : '_' + st.period;
+    XLSX.writeFile(wb, '帶教分配_' + (M.year - 1911) + '年' + M.month + '月' + per + '.xlsx');
+  };
+})();
+</script>
+</body>
+</html>

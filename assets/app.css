@@ -513,3 +513,7 @@ details.hmonth>summary{cursor:pointer;font-weight:700;padding:6px 0}
 .addpgy .fld{display:flex;flex-direction:column;font-size:.85rem;gap:2px}
 .addpgy .apm{border:1px solid var(--line,#ddd);border-radius:8px;padding:6px 10px;margin:6px 0;display:flex;flex-wrap:wrap;gap:4px 14px}
 .addpgy .chk{font-size:.9rem;white-space:nowrap}
+
+/* 班表：上傳 UGY xlsx 時勾選月份 */
+.ugym{display:flex;flex-direction:column;gap:4px;margin:6px 0 10px}
+.ugym .chk{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-height:32px}
