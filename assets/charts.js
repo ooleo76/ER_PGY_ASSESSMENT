@@ -72,6 +72,23 @@ var Charts = (function () {
     });
     return s2 + '</svg>';
   }
+  // 各題的文字：分數旁邊附上那個分數的描述，以及主治寫的「建議」（收合，按一下展開）
+  function ts(x) { return x ? String(x).slice(5, 16).replace('-', '/') : ''; }
+  function notesList(notes, withMonth) {
+    if (!notes || !notes.length) return '';
+    return '<details class="inotes"><summary>建議 ' + notes.length + ' 則</summary><ul>' + notes.map(function (n) {
+      return '<li><span class="in-h">' + (withMonth && n.month ? esc(ED.monthLabel(n.month)) + ' ' : '') + esc(ED.md(n.date)) + ' ' + esc(n.code) + (n.att ? '・' + esc(n.att) : '') + (n.s ? '・' + n.s + ' 分' : '') + (n.ts ? '<small>送出 ' + esc(ts(n.ts)) + '</small>' : '') + '</span>' + esc(n.text) + '</li>';
+    }).join('') + '</ul></details>';
+  }
+  function itemsText(list) {
+    var rows = list.filter(function (it) { return it.n; });
+    if (!rows.length) return '';
+    return '<div class="itxt">' + rows.map(function (it) {
+      var lv = LV[it.level] || LV['資料不足'];
+      return '<div class="itxt-r"><div class="itxt-h"><b>' + esc(it.code + ' ' + it.title) + '</b><span class="' + lv.c + '">平均 ' + it.mean + (it.n > 1 ? '（' + it.min + '–' + it.max + '）' : '') + '・' + it.n + ' 筆・' + esc(it.level) + '</span></div>' +
+        (it.desc ? '<p class="itxt-d">約 ' + Math.min(5, Math.max(1, Math.round(it.mean))) + ' 分：' + esc(it.desc) + '</p>' : '') + notesList(it.notes) + '</div>';
+    }).join('') + '</div>';
+  }
   // 每班病人數（goal＝目標 PPH × 每班時數，畫成虛線）
   function patients(list, goal) {
     var pts = list.filter(function (p) { return p.n !== null && p.n !== undefined; });
@@ -100,8 +117,10 @@ var Charts = (function () {
     var h = '<p class="small muted">選填，只有主治有勾的班才有紀錄；等級是「這一項」的信任程度，和三題的 1–5 分分開看。</p>';
     if (!list || !list.length) return h + '<p class="empty">還沒有 procedure 紀錄。</p>';
     h += '<div class="scroll"><table class="ptab"><thead><tr><th>Procedure</th><th class="n">次數</th><th>最近</th><th>最高</th><th class="n">主治人數</th><th>歷次（舊 → 新）</th></tr></thead><tbody>' + list.map(function (x) {
+      var withNote = x.list.filter(function (l) { return l.note; }).reverse();
       return '<tr><td class="nm">' + esc(x.name) + '</td><td class="n">' + x.n + '</td><td>' + epaChip(x.last) + '</td><td>' + epaChip(x.best) + '</td><td class="n">' + x.raters + '</td><td class="hist">' +
-        x.list.map(function (l) { return epaChip(l.level, ED.md(l.date) + ' ' + l.code + (l.att ? '・' + l.att : '') + '：' + l.level + ' ' + (d[l.level] || '')); }).join('') + '</td></tr>';
+        x.list.map(function (l) { return epaChip(l.level, ED.md(l.date) + ' ' + l.code + (l.att ? '・' + l.att : '') + '：' + l.level + ' ' + (d[l.level] || '') + (l.note ? '；建議：' + l.note : '')); }).join('') +
+        (withNote.length ? notesList(withNote.map(function (l) { return { date: l.date, code: l.code, att: l.att, text: l.level + '　' + l.note, ts: l.ts }; })) : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
     return h + '<p class="epa-legend small">' + E.map(function (x) { return epaChip(x[0]) + esc(x[1]); }).join('　') + '</p>';
   }
@@ -137,14 +156,28 @@ var Charts = (function () {
   function procLine(list, epa) {
     if (!list || !list.length) return '';
     var d = {}; (epa || EPA_DEF).forEach(function (x) { d[x[0]] = x[1]; });
-    return '<p class="fb-proc"><span>Procedure</span>' + list.map(function (p) { return esc(p.name) + ' ' + epaChip(p.level) + '<small>' + esc(d[p.level] || '') + '</small>'; }).join('<br>') + '</p>';
+    return '<p class="fb-proc"><span>Procedure</span>' + list.map(function (p) { return esc(p.name) + ' ' + epaChip(p.level) + '<small>' + esc(d[p.level] || '') + '</small>' + (p.note ? '<br><small class="fb-pn">建議：' + esc(p.note) + '</small>' : ''); }).join('<br>') + '</p>';
   }
   function textsHtml(texts, admin, epa) {
     return texts.map(function (t) {
-      return '<article class="fb"><div class="fb-h"><b>' + esc(ED.md(t.date)) + ' ' + esc(t.code) + '</b><span>' + esc(t.att) + '</span></div>' + procLine(t.procs, epa) +
+      return '<article class="fb"><div class="fb-h"><b>' + esc(ED.md(t.date)) + ' ' + esc(t.code) + '</b><span>' + esc(t.att) + '</span>' + (t.ts ? '<span class="fb-ts">送出 ' + esc(ts(t.ts)) + (t.mt ? '・修改 ' + esc(ts(t.mt)) : '') + '</span>' : '') + '</div>' +
+        (t.notes || []).map(function (n) { return '<div class="fb-note"><span>' + esc(n.title) + (n.s ? ' ' + n.s + ' 分' : '') + '・建議</span>' + esc(n.text) + '</div>'; }).join('') + procLine(t.procs, epa) +
         '<div class="fb-tx">' + (t.good ? '<p><span>做得好</span>' + esc(t.good) + '</p>' : '') + (t.better ? '<p><span>下次可以更好</span>' + esc(t.better) + '</p>' : '') + '</div>' +
         (admin && (t.flag || t.pdNote) ? '<p class="small warn" style="margin:8px 0 0"><b>🔒 ' + (t.flag ? '需要關注 ' : '') + '</b>' + esc(t.pdNote) + '</p>' : '') + '</article>';
     }).join('');
+  }
+  // 全部輪訓的各題：所有月份合起來的平均＋那個分數的描述＋全部的建議
+  function histItemsText(H) {
+    var rows = (H.items || []).map(function (it) {
+      var n = 0, t = 0; H.months.forEach(function (m) { m.items.forEach(function (x) { if (x.code === it.code && x.n) { n += x.n; t += x.mean * x.n; } }); });
+      return { it: it, n: n, mean: n ? Math.round(t / n * 100) / 100 : null };
+    }).filter(function (r) { return r.n || (r.it.notes || []).length; });
+    if (!rows.length) return '';
+    return '<div class="itxt">' + rows.map(function (r) {
+      var k = r.mean ? Math.min(5, Math.max(1, Math.round(r.mean))) : 0, d = k && r.it.levels ? r.it.levels[k - 1] : '';
+      return '<div class="itxt-r"><div class="itxt-h"><b>' + esc(r.it.code + ' ' + r.it.title) + '</b><span>' + (r.n ? '全部輪訓平均 ' + r.mean + '・' + r.n + ' 筆' : '還沒評') + '</span></div>' +
+        (d ? '<p class="itxt-d">約 ' + k + ' 分：' + esc(d) + '</p>' : '') + notesList(r.it.notes, true) + '</div>';
+    }).join('') + '</div>';
   }
   // 全部輪訓：每次輪訓的摘要、必問題跨月份趨勢、各題前後比較、procedure、依月份的回饋
   function history(H, cur, R, opts) {
@@ -158,7 +191,7 @@ var Charts = (function () {
           '</td><td class="n">' + d(m.patAvg) + '</td><td class="n">' + d(m.pph) + '</td><td class="n' + (m.need ? ' warn' : '') + '">' + m.need + '</td><td class="n">' + m.good + '</td><td class="n">' + (m.procN || 0) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     h += '<div class="charts"><section class="chart full"><h3>下一班的監督程度（必問題，跨月份）</h3>' + e0(H.series) + '</section>';
-    h += '<section class="chart full"><h3>各題：之前 → 這次</h3>' + itemsDelta(H, cur) + '</section>';
+    h += '<section class="chart full"><h3>各題：之前 → 這次</h3>' + itemsDelta(H, cur) + histItemsText(H) + '</section>';
     h += '<section class="chart full"><h3>Procedure EPA（全部輪訓）</h3>' + procs(H.procs, R && R.epa) + '</section></div>';
     h += '<h3>文字回饋（依月份）</h3>';
     var byM = {}; H.texts.forEach(function (t) { (byM[t.month] = byM[t.month] || []).push(t); });
@@ -181,8 +214,8 @@ var Charts = (function () {
     var LD = A.load || {}, goal = R.target ? R.target * R.hours : null;
     h += '<section class="chart"><h3>每班病人數</h3><p class="small muted">' + (LD.avg !== null && LD.avg !== undefined ? '平均 ' + LD.avg + ' 人／班、PPH ' + LD.pph : '還沒有病人數') +
       (R.target ? '（目標 PPH ' + R.target + '＝每班 ' + Math.round(goal * 10) / 10 + ' 人）' : '') + (LD.missing ? '；' + LD.missing + ' 班病人數待補' : '') + '</p>' + patients(A.patients, goal) + '</section>';
-    h += '<section class="chart full"><h3>各題表現</h3><p class="small muted">點＝平均，橫線＝最低到最高，' + (narrow() ? '上面' : '右邊') + '是筆數與判讀。</p>' +
-      items(A.items.filter(function (it) { return it.n || it.rotate || it.fixed; })) + '</section>';
+    h += '<section class="chart full"><h3>各題表現</h3><p class="small muted">點＝平均，橫線＝最低到最高，' + (narrow() ? '上面' : '右邊') + '是筆數與判讀。下面附上平均分數對應的文字，以及主治寫的建議。</p>' +
+      items(A.items.filter(function (it) { return it.n || it.rotate || it.fixed; })) + itemsText(A.items) + '</section>';
     h += '<section class="chart full"><h3>Procedure EPA</h3>' + procs(A.procs, R.epa) + '</section></div>';
     if (opts.texts !== false) h += '<h3>文字回饋</h3>' + (A.texts.length ? textsHtml(A.texts, opts.admin, R.epa) : '<p class="empty">還沒有文字回饋。</p>');
     return h;

@@ -18,5 +18,6 @@
   Views.bindMonth(root, function (m) { month = m; D = null; start(); });
   Views.bindSched(root, function () { return D; }, function () { draw(false); });
   Views.bindQr(root, function () { return D; });
+  Views.bindPatients(root, function () { return D; }, function (saved) { draw(false); if (saved) { ED.store(ED.cacheKey(['me', H.t, month]), null); start(); } }, H.t);
   start();
 })();

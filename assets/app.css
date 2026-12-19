@@ -517,3 +517,41 @@ details.hmonth>summary{cursor:pointer;font-weight:700;padding:6px 0}
 /* 班表：上傳 UGY xlsx 時勾選月份 */
 .ugym{display:flex;flex-direction:column;gap:4px;margin:6px 0 10px}
 .ugym .chk{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-height:32px}
+/* 評量表：每題、每項 procedure 的「建議」 */
+.ev-addnote{margin-top:6px;font-size:14px}
+.ev-note-in{margin-top:8px}
+.ev-note-in label{display:flex;gap:8px;align-items:baseline;margin-bottom:4px}
+.ev-note-in textarea{width:100%}
+
+/* PGY 填病人數：出示 QR code 那頁的提醒卡、班表上的「填病人數」 */
+.pcard{margin:12px 0;border-left:4px solid var(--teal,#2E8B7F)}
+.pcard b{font-size:17px}
+.pedit{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px}
+.pedit input{width:64px;text-align:center;font-size:17px;min-height:40px}
+.pedit button[data-act=pstep],.pedit button[data-act=evpstep]{min-width:40px;min-height:40px;font-size:20px;border-radius:10px;border:1px solid var(--line,#ccd);background:transparent;color:inherit}
+.pedit.big input{width:84px;font-size:22px;min-height:48px}
+.pedit.big button[data-act=pstep],.pedit.big button[data-act=evpstep]{min-width:48px;min-height:48px}
+.ev-done .ev-pat{text-align:left;margin:18px 0}
+.ev-done .ev-pat .ok{color:var(--teal-deep,#1F6B61);font-weight:700;margin:8px 0 0}
+.pfill{font-size:13px;border:1px dashed var(--teal,#2E8B7F);color:var(--teal-deep,#1F6B61);background:transparent;border-radius:8px;padding:2px 8px;min-height:30px}
+.pfill.done{border-style:solid;color:inherit}
+.pfill small{margin-left:6px;color:var(--muted,#6B807A)}
+.pmiss{margin:6px 0 0}
+/* 回饋的記錄時間與「建議」 */
+.fb-ts{font-size:12px;color:var(--muted,#6B807A);margin-left:auto}
+.fb-note{margin:6px 0 0;font-size:14px;padding:6px 10px;border-radius:8px;background:var(--soft,rgba(46,139,127,.08))}
+.fb-note span{display:inline-block;font-size:12px;font-weight:700;margin-right:8px;color:var(--teal-deep,#1F6B61)}
+.fb-pn{color:var(--teal-deep,#1F6B61)}
+/* PGY 分析：各題的文字敘述與建議 */
+.itxt{margin-top:12px;display:grid;gap:8px}
+.itxt-r{padding:8px 10px;border:1px solid var(--line,#dde5e2);border-radius:10px}
+.itxt-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.itxt-h span{font-size:13px;color:var(--muted,#6B807A)}
+.itxt-h span.lv-need{color:#B3261E}.itxt-h span.lv-good{color:#1F6B61}
+.itxt-d{margin:4px 0 0;font-size:14px}
+.inotes{margin-top:6px;font-size:14px}
+.inotes summary{cursor:pointer;color:var(--teal-deep,#1F6B61);font-weight:600}
+.inotes ul{margin:6px 0 0;padding-left:18px}
+.inotes li{margin:4px 0}
+.in-h{display:block;font-size:12px;color:var(--muted,#6B807A)}
+.in-h small{margin-left:6px}

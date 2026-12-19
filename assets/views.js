@@ -50,8 +50,14 @@ var Views = (function () {
     if (!procs || !procs.length) return '';
     var d = {}; (epa || EPA_FALLBACK).forEach(function (x) { d[x[0]] = x[1]; });
     if (window.Charts) return Charts.procLine(procs, epa);
-    return '<p class="fb-proc"><span>Procedure</span>' + procs.map(function (p) { return esc(p.name) + ' <b class="epa e' + esc(p.level) + '">' + esc(p.level) + '</b><small>' + esc(d[p.level] || '') + '</small>'; }).join('<br>') + '</p>';
+    return '<p class="fb-proc"><span>Procedure</span>' + procs.map(function (p) { return esc(p.name) + ' <b class="epa e' + esc(p.level) + '">' + esc(p.level) + '</b><small>' + esc(d[p.level] || '') + '</small>' + (p.note ? '<br><small class="fb-pn">建議：' + esc(p.note) + '</small>' : ''); }).join('<br>') + '</p>';
   }
+  // 每一筆回饋都標記錄時間：「送出 12/19 16:05」（改過的加「修改 …」）
+  function tsLine(ts, mt) {
+    var f = function (x) { return String(x || '').slice(5, 16).replace('-', '/'); };
+    return ts ? '<span class="fb-ts">送出 ' + esc(f(ts)) + (mt ? '・修改 ' + esc(f(mt)) : '') + '</span>' : '';
+  }
+  function noteLine(t) { return t ? '<div class="fb-note"><span>建議</span>' + esc(t) + '</div>' : ''; }
   function nowStamp() { var d = new Date(Date.now() + 8 * 3600e3).toISOString(); return d.slice(0, 10).replace(/-/g, '/') + ' ' + d.slice(11, 16); }
 
   /* ---------- 班表：列表／月曆＋存成圖片 ---------- */
@@ -96,7 +102,7 @@ var Views = (function () {
   // 列表的一班：日期、班別、時段；學員一個名字一列（PGY 可以點進去評量或修改）
   function schedRow(D, s) {
     var people = s.pgy.map(function (r) {
-      var pat = r.status === '已評' || r.status === '逾期' ? (has(r.patients) ? '<small class="muted">病人 ' + esc(r.patients) + '</small>' : '<span class="pill warnp">病人數待補</span>') : '';
+      var pat = (r.status === '已評' || r.status === '逾期') && has(r.patients) ? '<small class="muted">病人 ' + esc(r.patients) + '</small>' : '';   // v3.8：病人數由 PGY 填，主治這裡不提醒
       var inner = '<span class="pn">' + esc(r.tr) + '<small>（' + esc(r.label) + '）</small></span>' + ED.status(r.status, r.status === '由他人評' ? r.by : r.status === '不列入' ? r.reason : '') + pat;
       return r.q && r.status !== '未開始' && r.status !== '由他人評' && r.status !== '不列入' ? '<a class="pp" href="' + esc(evalUrl(D, r)) + '">' + inner + '</a>' : '<span class="pp">' + inner + '</span>';
     }).concat(s.others.map(function (o) { return '<span class="pp oth"><span class="pn">' + esc(o.tr) + '<small>（' + esc(o.label) + '）</small></span></span>'; }));
@@ -153,8 +159,9 @@ var Views = (function () {
     if (!D.given.length) h += '<p class="empty">這個月還沒有送出評量。</p>';
     D.given.forEach(function (g) {
       h += '<article class="fb' + (g.status === '已評' && g.late ? ' late' : '') + '"><div class="fb-h"><b>' + esc(ED.md(g.date)) + ' ' + esc(g.code) + '　' + esc(g.pgy) + '</b>' + ED.status(g.status === '已評' && g.late ? '逾期' : g.status) +
-        (has(g.patients) ? '<span>病人 ' + esc(g.patients) + '</span>' : g.status === '已評' ? '<span class="pill warnp">病人數待補</span>' : '') + '</div>';
-      if (g.items.length) h += '<p class="small" style="margin:8px 0 0">' + g.items.map(function (it) { return esc(it.title) + ' <b>' + it.score + '</b>'; }).join('・') + '</p>';
+        (has(g.patients) ? '<span>病人 ' + esc(g.patients) + '</span>' : '') + tsLine(g.ts, g.mt) + '</div>';
+      if (g.items.length) h += '<p class="small" style="margin:8px 0 0">' + g.items.map(function (it) { return esc(it.title) + ' <b>' + it.score + '</b>'; }).join('・') + '</p>' +
+        g.items.filter(function (it) { return it.note; }).map(function (it) { return '<div class="fb-note"><span>' + esc(it.title) + '・建議</span>' + esc(it.note) + '</div>'; }).join('');
       h += procLine(g.procs, D.epa);
       if (g.good || g.better) h += '<div class="fb-tx">' + (g.good ? '<p><span>做得好</span>' + esc(g.good) + '</p>' : '') + (g.better ? '<p><span>下次可以更好</span>' + esc(g.better) + '</p>' : '') + '</div>';
       if (g.flag || g.pdNote) h += '<p class="small" style="margin:8px 0 0">🔒 ' + (g.flag ? '<b>需要關注</b> ' : '') + esc(g.pdNote) + '</p>';
@@ -173,19 +180,43 @@ var Views = (function () {
       if (ev) st = ED.status(ev.status === '已評' ? (ev.late ? '逾期' : '已評') : ev.status, ev.status === '已評' ? ev.att : '');
       else if (s.excl) st = ED.status('不列入', s.excl);
       else if (s.date <= D.today) st = '<span class="pill">沒有評量</span>';
-      if (has(s.patients)) st += ' <small class="muted">病人 ' + esc(s.patients) + '</small>';
+      var pn = patOf(D, s);
+      if (pn && pn.started && !s.excl) st += ' ' + patBtn(D, pn);
+      else if (has(s.patients)) st += ' <small class="muted">病人 ' + esc(s.patients) + '</small>';
     }
     return '<div class="sd' + (s.date === D.today ? ' today' : '') + '"><div class="sd-d">' + dateCode(s.date, s.wd, s.code, '<span class="muted small">' + esc(s.period) + '</span>') + '</div>' +
       '<div class="sd-p">' + who + (st ? '<div class="sd-st">' + st + '</div>' : '') + '</div></div>';
+  }
+  /* PGY 自己填病人數：出示 QR code 那一頁提醒「這班看了幾位病人」，班表每一班也能填或改 */
+  function patKey(x) { return x.date + '|' + x.code; }
+  function patOf(D, s) { return (D.patients || []).filter(function (x) { return x.date === s.date && x.code === s.code; })[0] || null; }
+  function patBtn(D, x) {
+    if (D.pEdit === patKey(x)) return patEditor(x, false);
+    if (!x.edit) return has(x.n) ? '<small class="muted">病人 ' + esc(x.n) + '</small>' : '';
+    return has(x.n) ? '<button type="button" class="pfill done" data-act="pedit" data-k="' + esc(patKey(x)) + '">病人 ' + esc(x.n) + '<small>改</small></button>' :
+      '<button type="button" class="pfill" data-act="pedit" data-k="' + esc(patKey(x)) + '">填病人數</button>';
+  }
+  function patEditor(x, big) {
+    var k = esc(patKey(x)), v = has(x.n) ? x.n : '';
+    return '<span class="pedit' + (big ? ' big' : '') + '"><button type="button" data-act="pstep" data-k="' + k + '" data-v="-1" aria-label="減一">−</button>' +
+      '<input type="number" inputmode="numeric" min="0" max="99" data-pn="' + k + '" value="' + esc(v) + '" placeholder="0" aria-label="' + esc(ED.md(x.date) + ' ' + x.code + ' 的病人數') + '">' +
+      '<button type="button" data-act="pstep" data-k="' + k + '" data-v="1" aria-label="加一">+</button>' +
+      '<button type="button" class="btn sm" data-act="psave" data-k="' + k + '">' + (has(x.n) ? '更新' : '儲存') + '</button></span>';
+  }
+  function patCard(D) {
+    var x = D.patientCur; if (!x) return '';
+    var now = !x.ended;
+    return '<section class="card pcard"><b>' + (now ? '這班看了幾位病人？' : '上一班看了幾位病人？') + '</b><p class="small muted">' + esc(ED.md(x.date)) + '（' + esc(x.wd) + '）' + esc(x.code) + ' ' + esc(x.period || '') +
+      (has(x.n) ? '・已填 ' + esc(x.n) + ' 位' + (x.src === '補登' ? '（助理補登）' : '') + '，可以改' : now ? '・下班前填好，主治掃 QR code 時順手填' : '・還沒填') + '</p>' + patEditor(x, true) + '</section>';
   }
   function feedback(D) {
     var h = '<h3>主治給我的回饋</h3>';
     if (!D.evals.length) return h + '<p class="empty">這個月還沒有回饋。</p>';
     D.evals.forEach(function (e) {
-      h += '<article class="fb"><div class="fb-h"><b>' + esc(ED.md(e.date)) + ' ' + esc(e.code) + '</b><span>' + esc(e.att) + '</span>' + (has(e.patients) ? '<span>看了 ' + esc(e.patients) + ' 位病人</span>' : '') + '</div>';
+      h += '<article class="fb"><div class="fb-h"><b>' + esc(ED.md(e.date)) + ' ' + esc(e.code) + '</b><span>' + esc(e.att) + '</span>' + (has(e.patients) ? '<span>看了 ' + esc(e.patients) + ' 位病人</span>' : '') + tsLine(e.ts, e.mt) + '</div>';
       e.items.forEach(function (it) {
         h += '<div class="fb-it"><div class="q">' + esc(it.title) + '</div><div class="lv"><span class="sc">' + it.score + '/5</span><span>' + esc(it.level) + '</span>' +
-          (it.next ? '<span class="nx">下一步：' + esc(it.next) + '</span>' : '') + '</div></div>';
+          (it.next ? '<span class="nx">下一步：' + esc(it.next) + '</span>' : '') + '</div>' + noteLine(it.note) + '</div>';
       });
       h += procLine(e.procs, D.epa);
       if (e.good || e.better) h += '<div class="fb-tx">' + (e.good ? '<p><span>做得好</span>' + esc(e.good) + '</p>' : '') + (e.better ? '<p><span>下次可以更好</span>' + esc(e.better) + '</p>' : '') + '</div>';
@@ -230,6 +261,9 @@ var Views = (function () {
     if (tab === 'hist') return h + history(D);
     if (!opts.noQr) h += '<section class="qrcard"><b style="font-size:17px">給當班主治掃描</b><div class="qrbox" data-act="full">' + ED.qrSvg(D.qrUrl) + '</div><p>下班前打開這頁，請主治用手機相機掃描。</p>' +
       '<button type="button" class="btn ghost" data-act="full">放大 QR code</button></section>';
+    h += patCard(D);
+    var pMiss = (D.patients || []).filter(function (x) { return x.ended && x.edit && !has(x.n); });
+    if (pMiss.length) h += '<p class="small warn pmiss">還有 ' + pMiss.length + ' 班沒填病人數（下面班表按「填病人數」）。</p>';
     var past = D.shifts.filter(function (s) { return s.date <= D.today && !s.excl; });
     var none = past.filter(function (s) { return !(s.evals || []).length; }).length;
     h += '<div class="sum"><div class="hl"><b>' + D.evals.length + '</b><span>份回饋</span></div><div><b>' + past.length + '</b><span>已上的班</span></div><div><b>' + none + '</b><span>班沒有評量</span></div>' +
@@ -271,6 +305,25 @@ var Views = (function () {
       ED.call('setPatients', { id: id, patients: v }).then(function () { ED.toast('已補上病人數'); done(); }, function (er) { t.disabled = false; ED.toast(er.message); });
     });
   }
+  // PGY 填病人數（首頁登入、個人連結頁都可以；個人連結頁帶 t）
+  function bindPatients(root, D, done, t) {
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-act=pedit],[data-act=pstep],[data-act=psave]') : null; if (!b || !D()) return;
+      var act = b.getAttribute('data-act'), k = b.getAttribute('data-k');
+      if (act === 'pedit') { D().pEdit = k; done(false); var i0 = root.querySelector('[data-pn="' + k + '"]'); if (i0) i0.focus(); return; }
+      var inp = root.querySelector('[data-pn="' + k + '"]'); if (!inp) return;
+      if (act === 'pstep') { inp.value = Math.max(0, Math.min(99, (parseInt(inp.value, 10) || 0) + +b.getAttribute('data-v'))); return; }
+      var v = String(inp.value).trim();
+      if (!/^\d{1,2}$/.test(v)) { ED.toast('請填 0–99 的病人數'); inp.focus(); return; }
+      b.disabled = true;
+      var parts = k.split('|'), body = { date: parts[0], code: parts[1], n: v };
+      if (t) { body.t = t; body.s = ''; }
+      ED.call('pgyPatients', body).then(function () {
+        (D().patients || []).concat(D().patientCur ? [D().patientCur] : []).forEach(function (x) { if (x.date === parts[0] && x.code === parts[1]) { x.n = +v; x.src = '學員'; } });
+        D().pEdit = null; ED.toast('已記錄病人數 ' + v + ' 位'); done(true);
+      }, function (er) { b.disabled = false; ED.toast(er.message); });
+    });
+  }
   // 月份按鈕（首頁、個人連結頁）
   function bindMonth(root, pick) {
     root.addEventListener('click', function (e) {
@@ -280,5 +333,5 @@ var Views = (function () {
     });
     root.addEventListener('change', function (e) { if (e.target.getAttribute('data-act') === 'month') pick(e.target.value); });
   }
-  return { att: att, me: me, bindQr: bindQr, bindFill: bindFill, bindSched: bindSched, bindMonth: bindMonth, dateCode: dateCode, attCells: attCells, pgyCells: pgyCells, procLine: procLine };
+  return { att: att, me: me, bindQr: bindQr, bindFill: bindFill, bindSched: bindSched, bindMonth: bindMonth, bindPatients: bindPatients, dateCode: dateCode, attCells: attCells, pgyCells: pgyCells, procLine: procLine, tsLine: tsLine };
 })();

@@ -119,5 +119,7 @@
   Views.bindSched(root, function () { return D; }, function () { draw(false); });
   Views.bindQr(root, function () { return D; });
   Views.bindFill(root, function () { loadHome(); });
+  // 填好病人數：先更新畫面，再到後台重抓（個人評估歷程、看診量、PPH 一起更新；不先顯示舊的快取）
+  Views.bindPatients(root, function () { return D; }, function (saved) { draw(false); var s = ED.sess(); if (saved && s) { ED.store(ED.cacheKey(['home', s.token, month]), null); loadHome(); } });
   start();
 })();

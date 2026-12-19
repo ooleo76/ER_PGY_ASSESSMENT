@@ -196,8 +196,8 @@ details.how summary{cursor:pointer;font-weight:600;min-height:32px}
 </main>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="../assets/xlsx.full.min.js?v=v3.7.0"></script>
-<script src="../assets/core.js?v=v3.7.0"></script>
+<script src="../assets/xlsx.full.min.js?v=v3.8.0"></script>
+<script src="../assets/core.js?v=v3.8.0"></script>
 <script>
 (function () {
   'use strict';
@@ -508,9 +508,10 @@ details.how summary{cursor:pointer;font-weight:600;min-height:32px}
     var by = attDays(), usedBy = usedCodes();
     var kinds = function (tr) { return tr.map(function (q) { return q.t; }).filter(function (t, i, a) { return a.indexOf(t) === i; }); };
     function alts(d, period, code, not, types) {
+      if (EDCore.isNoStudent(code)) return [];        // 學員原本就排在不帶學生的班別＝一開始就安排好的，不建議更動
       var seen = {};
       return A.attShifts.filter(function (s) {
-        return s.d === d && s.period === period && s.att !== not && siteOf(s.code) === siteOf(code) && types.some(function (t) { return usedBy[t] && usedBy[t][s.code]; });
+        return s.d === d && s.period === period && s.att !== not && siteOf(s.code) === siteOf(code) && !EDCore.isNoStudent(s.code) && types.some(function (t) { return usedBy[t] && usedBy[t][s.code]; });
       }).map(function (s) { return { att: s.att, code: s.code, n: loadOf(by, s.att, d), fit: types.filter(function (t) { return usedBy[t] && usedBy[t][s.code]; }) }; }).filter(function (x) {
         var k = x.att + '|' + x.code; if (x.n > 2 || seen[k]) return false; seen[k] = 1; return true;
       }).sort(function (a, b) { return a.n - b.n || a.code.localeCompare(b.code) || a.att.localeCompare(b.att, 'zh-Hant'); });
@@ -556,7 +557,7 @@ details.how summary{cursor:pointer;font-weight:600;min-height:32px}
       var part = a.fit.length < m.types.length;     // 這一班的學員不是每一類都排過這個班別：標出適合哪幾類
       return '<span class="alt' + (a.n === 0 ? ' free' : '') + '" title="' + esc(a.att + ' 這天' + (a.n ? '帶 ' + a.n + ' 位學員' : '沒帶學員，可以分擔') + (part ? '；適合' + a.fit.join('、') : '')) + '"><b>' + esc(a.code) + '</b>' + esc(a.att) + '<small>' + (a.n ? a.n + ' 位' : '沒帶') + '</small>' +
         (part ? '<i class="fit">' + a.fit.map(function (t) { return '<b class="t-' + TK[t] + '">' + TS[t] + '</b>'; }).join('') + '</i>' : '') + '</span>';
-    }).join('') : '<span>同時段沒有只帶 0–2 位學員的班</span>') + '</div>';
+    }).join('') : '<span>' + (EDCore.isNoStudent(m.code) ? '這個班別原本不帶學生，是一開始就安排的，不建議更動' : '同時段沒有只帶 0–2 位學員的班') + '</span>') + '</div>';
   }
   function issueSummary(I) {
     if (!I.none.length && !I.n4.length && !I.n3.length && !I.n2.length) return '<p class="isum ok">沒有無主治的班，也沒有主治當天帶 3 位以上學員；帶 2 位的班同時段也沒有空著的主治。</p>';
@@ -577,7 +578,7 @@ details.how summary{cursor:pointer;font-weight:600;min-height:32px}
         x.shifts.map(function (c) { return '<code>' + esc(c.code) + '</code>' + trHtml(c.tr); }).join('；') + x.moves.map(function (m) { return moveHtml(m, multi, x.free); }).join('') + '</li>';
     };
     return '<section class="issues" id="issues"><h2>需要調整的班</h2>' +
-      '<p class="small muted">各類學員都算（和日曆顏色一樣）' + (st.period === 'all' ? '' : '，目前只看' + esc(st.period)) + '。「可挪到」＝同一天、同時段、同院區，這類學員本月排過的班別裡，主治這天只帶 0–2 位學員的班（後面是他這天帶的人數；綠框＝這天沒帶學員；最後的字母＝只適合哪幾類學員）。點日期會跳到日曆上那一格。</p>' +
+      '<p class="small muted">各類學員都算（和日曆顏色一樣）' + (st.period === 'all' ? '' : '，目前只看' + esc(st.period)) + '。「可挪到」＝同一天、同時段、同院區，這類學員本月排過的班別裡，主治這天只帶 0–2 位學員的班（後面是他這天帶的人數；綠框＝這天沒帶學員；最後的字母＝只適合哪幾類學員）。不帶學生的班別（D*、E*、N*、!D1–!D3、!E、!N、D#、E#、◇E）不會列；學員原本就排在這些班的，是一開始就安排好的，也不建議更動。點日期會跳到日曆上那一格。</p>' +
       sec('none', '無主治', '學員有班、同代號沒有主治（多半是 ○D／○E／○N）', I.none, function (x) {
         var fel = x.tr.filter(function (q) { return q.t === '急診住院醫師' || q.t === '外訓住院醫師'; }).map(function (q) { return q.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
         return '<li><button type="button" class="loc" data-loc="' + esc(x.k) + '" title="在日曆上找到這一格">' + dl(x) + ' ' + esc(x.code) + '</button><span class="what">' + esc(x.period) + '沒有主治：</span>' + trHtml(x.tr) + moveHtml(x.moves[0], false) +
@@ -717,8 +718,10 @@ details.how summary{cursor:pointer;font-weight:600;min-height:32px}
     var c = function (a, t) { return (cnt[a] && cnt[a][t]) || 0; };
     var load = function (a, d) { return (byDay[d] || []).reduce(function (n, S) { return n + (S.atts.indexOf(a) >= 0 ? S.trs.length : 0); }, 0); };
     var usable = function (t, code) { return !!(used[t] && used[t][code]); };
-    var cands = function (X, S1) { return (byDay[S1.d] || []).filter(function (S2) { return S2 !== S1 && S2.period === S1.period && S2.site === S1.site && S2.atts.length && usable(ttype[X], S2.code); }); };
+    // 只在會帶學生的班別之間調（D*/E*/N*、!D、!E、!N、D#/E#/◇E 不帶學生；學員原本就排在這些班＝一開始就安排好的，也不動）
+    var cands = function (X, S1) { return (byDay[S1.d] || []).filter(function (S2) { return S2 !== S1 && S2.period === S1.period && S2.site === S1.site && S2.atts.length && !EDCore.isNoStudent(S2.code) && usable(ttype[X], S2.code); }); };
     var hiFor = function (a, t) { var R = rowOf[a], T = R && R.t[t]; return !!(T && T.flag === 'hi'); };
+    var newRep = function (X, S2) { return S2.atts.some(function (a) { return c(a, X) + 1 >= repMin; }); };   // 挪過去會變成新的「常跟同一位主治」：不建議
     function move(X, S1, S2) {
       S1.atts.forEach(function (a) { add(a, X, -1); }); S2.atts.forEach(function (a) { add(a, X, 1); });
       S1.trs.splice(S1.trs.indexOf(X), 1); S2.trs.push(X); trSlot[X + '|' + S1.d] = S2.k;
@@ -740,10 +743,11 @@ details.how summary{cursor:pointer;font-weight:600;min-height:32px}
           (byDay[d] || []).forEach(function (S) { if (S.atts.length === 1 && S.atts[0] === R.name) S.trs.forEach(function (x) { if (ttype[x] === t) xs.push({ x: x, S: S }); }); });
           if (xs.length !== 1) return;                  // 這天帶 2 位以上同類學員：挪一位也不會少一天
           var X = xs[0].x, S1 = xs[0].S, best = null;
+          if (EDCore.isNoStudent(S1.code)) return;       // 一開始就排在不帶學生的班別：不動
           cands(X, S1).forEach(function (S2) {
             if (S2.atts.indexOf(R.name) >= 0) return;
             var B = S2.atts[0], lb = load(B, d), TB = rowOf[B] && rowOf[B].t[t];
-            if (lb > 1 || hiFor(B, t)) return;
+            if (lb > 1 || hiFor(B, t) || newRep(X, S2)) return;
             var score = (TB ? TB.diff : -1) * 2 + lb + c(B, X) * 1.5;      // 越小越好：對方偏少、這天人少、還沒跟過
             if (!best || score < best.score) best = { S2: S2, B: B, score: score };
           });
@@ -768,14 +772,14 @@ details.how summary{cursor:pointer;font-weight:600;min-height:32px}
       var days = Object.keys(byDay).map(Number).sort(function (a, b) { return a - b; }).filter(function (d) { var S = slots[trSlot[X + '|' + d]]; return S && S.atts.indexOf(A1) >= 0; });
       days.forEach(function (d) {
         if (need() <= 0) return;
-        var S1 = slots[trSlot[X + '|' + d]]; if (!S1 || S1.atts.indexOf(A1) < 0) return;
+        var S1 = slots[trSlot[X + '|' + d]]; if (!S1 || S1.atts.indexOf(A1) < 0 || EDCore.isNoStudent(S1.code)) return;   // 一開始就排在不帶學生的班別：不動
         var cur = c(A1, X), best = null;
         cands(X, S1).forEach(function (S2) {
           if (S2.atts.indexOf(A1) >= 0) return;
           var B = S2.atts[0], cb = c(B, X);
-          if (cb + 1 >= cur) return;                        // 換過去要明顯比較少
+          if (cb + 1 >= cur || newRep(X, S2)) return;       // 換過去要明顯比較少，而且不會變成新的常跟
           S2.trs.forEach(function (Y) {                    // 對調（兩區人數不變，優先）
-            if (Y === X || !usable(ttype[Y], S1.code)) return;
+            if (Y === X || EDCore.isNoStudent(S1.code) || !usable(ttype[Y], S1.code)) return;   // 對方的學員也不能換進不帶學生的班別
             if (ttype[X] !== ttype[Y] && (hiFor(B, ttype[X]) || S1.atts.some(function (a) { return hiFor(a, ttype[Y]); }))) return;   // 不要讓偏多的主治再多帶一類
             var ya = Math.max.apply(null, S1.atts.map(function (a) { return c(a, Y); })), yb = c(B, Y);
             if (ya + 1 >= repMin) return;                    // 不要讓對方的學員變成常跟 A1
@@ -802,7 +806,7 @@ details.how summary{cursor:pointer;font-weight:600;min-height:32px}
   function byDate(list) { return list.slice().sort(function (a, b) { return a.d - b.d; }); }
   function renderBal() {
     var B = balance(), h = '<div class="bal">';
-    h += '<p class="small muted">提醒帶得比較多的主治，以及常跟同一位主治的學員，並建議怎麼調：<b>只換同一天、同時段、同院區的區域（例如都是小夜，換到另一區），不改任何人的上班日期與時段</b>；學員要排過那個班別才會列。建議是依序算的，全部照做也不會互相衝突；要不要調整由排班的人決定' + (st.period === 'all' ? '' : '（目前只看' + esc(st.period) + '）') + '。</p>';
+    h += '<p class="small muted">提醒帶得比較多的主治，以及常跟同一位主治的學員，並建議怎麼調：<b>只換同一天、同時段、同院區的區域（例如都是小夜，換到另一區），不改任何人的上班日期與時段</b>；學員要排過那個班別才會列；不帶學生的班別（D*、E*、N*、!D1–!D3、!E、!N、D#、E#、◇E）不會建議挪進去，學員原本就排在這些班的也不動（一開始就安排好的）。建議是依序算的，全部照做也不會互相衝突；要不要調整由排班的人決定' + (st.period === 'all' ? '' : '（目前只看' + esc(st.period) + '）') + '。</p>';
     h += '<div class="ctl" style="margin:6px 0"><span class="small">同一位主治帶同一位學員</span><div class="chips">' + [3, 4, 5, 6].map(function (n) { return '<button type="button" class="chip" data-rep="' + n + '" aria-pressed="' + (B.repMin === n) + '">' + n + ' 班以上</button>'; }).join('') + '</div><span class="small muted">要提醒</span></div>';
     h += '<h2 style="font-size:19px;margin:18px 0 2px">帶得比較多的主治（' + B.heavy.length + '）</h2><p class="small muted">「偏多」和「主治分配」頁同一個判斷：比期望多 2 天以上，而且超出隨機分配的正常起伏。</p>';
     h += B.heavy.length ? B.heavy.map(function (x) {
@@ -892,7 +896,7 @@ details.how summary{cursor:pointer;font-weight:600;min-height:32px}
     XLSX.utils.book_append_sheet(wb, ws1, '主治分配');
     // 需要調整的班：無主治、4 位以上、3 位，與同時段可挪到的班
     var I = issueList(), nm = function (tr) { return tr.map(function (q) { return q.name + '（' + q.t + '）'; }).join('、'); };
-    var mv = function (m) { return m.alts.map(function (a) { return a.code + ' ' + a.att + '（' + (a.n ? a.n + ' 位' : '沒帶學員') + (a.fit.length < m.types.length ? '，適合' + a.fit.join('、') : '') + '）'; }).join('、') || '（同時段沒有只帶 0–2 位的班）'; };
+    var mv = function (m) { return m.alts.map(function (a) { return a.code + ' ' + a.att + '（' + (a.n ? a.n + ' 位' : '沒帶學員') + (a.fit.length < m.types.length ? '，適合' + a.fit.join('、') : '') + '）'; }).join('、') || (EDCore.isNoStudent(m.code) ? '（原本不帶學生的班別，一開始就安排的，不建議更動）' : '（同時段沒有只帶 0–2 位的班）'); };
     var iss = [['類別', '日期', '星期', '時段', '主治', '班別', '這天帶的學員數', '學員', '可挪到（同一天同時段、主治這天帶 0–2 位）']];
     I.none.forEach(function (x) { iss.push(['無主治', EDCore.isoDate(M.year, M.month, x.d), x.wd, x.period, '（無）', x.code, x.tr.length, nm(x.tr), mv(x.moves[0])]); });
     [['n4', '4 位以上'], ['n3', '3 位'], ['n2', '2 位（同時段有主治沒帶）']].forEach(function (k) {

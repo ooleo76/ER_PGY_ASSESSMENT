@@ -341,6 +341,9 @@ var EDCore = (function () {
   /* ---------- 建立配對模型 ----------
    * opts = { vs, r, ugy: [parsed...], includeTeaching, roleOverrides: {姓名: '主治'|'急診R'|'他科R'|'PGY1'|'PGY2'|'UGY'|'排除'} }
    */
+  // 不帶學生的班別：D*/E*/N*、!D1/!D2/!D3/!E/!N、D#/E#/◇E。班表一開始就排學生沒關係，但調整時不要建議把學生挪進來
+  var NO_STUDENT = /^(?:[DEN]\*|!D\d|!E|!N|[DE]#|◇E)$/;
+  function isNoStudent(code) { return NO_STUDENT.test(normCode(code)); }
   function buildModel(opts) {
     var vs = opts.vs, rs = opts.r, ugys = (opts.ugy || []).filter(Boolean);
     var ov = opts.roleOverrides || {};
@@ -359,21 +362,24 @@ var EDCore = (function () {
     var people = {}; // name -> person
     function addPerson(p, role, type, tag, source) {
       if (!p.shifts.length) return;
-      var name = p.name;
-      if (people[name]) {             // 同名同人在多張表出現：合併班別
-        var ex = people[name];
+      var name = p.name, ex = people[name];
+      if (ex && p.pid && ex.pid && p.pid !== ex.pid) {   // 同名、人事號不同：是兩個人，後來的名字後面加人事號區分
+        warnings.push(p.name + '：班表上有兩位同名（人事號 ' + ex.pid + '、' + p.pid + '），系統當成兩個人。');
+        name = p.name + '（' + p.pid + '）'; ex = people[name];
+      }
+      if (ex) {                       // 同名同人在多張表出現：合併班別
         p.shifts.forEach(function (s) { if (!ex.shifts.some(function (z) { return z.d === s.d && z.code === s.code; })) ex.shifts.push(s); });
         return;
       }
-      people[name] = { name: name, pid: p.pid, tag: tag || '', role: role, type: type, source: source, col: p.col, order: Object.keys(people).length, shifts: p.shifts.slice() };
+      people[name] = { name: name, base: p.base || p.name, pid: p.pid, tag: tag || '', role: role, type: type, source: source, col: p.col, order: Object.keys(people).length, shifts: p.shifts.slice() };
     }
 
-    var traineePid = {}, traineeName = {}, ugyByName = {}, mismatch = [];
+    var traineePid = {}, traineeName = {}, rPidByName = {}, ugyByName = {}, mismatch = [];
     ugys.forEach(function (u) { u.people.forEach(function (p) { if (p.shifts.length) ugyByName[p.name] = p; }); });
     var sig = function (p) { return p.shifts.filter(function (s) { return s.d <= 31; }).map(function (s) { return s.d + ':' + s.code; }).sort().join(' '); };
     (rs ? rs.people : []).forEach(function (p) {
       if (!p.shifts.length) return;
-      if (p.pid) traineePid[p.pid] = 1; traineeName[p.name] = 1;
+      if (p.pid) { traineePid[p.pid] = 1; rPidByName[p.name] = p.pid; } traineeName[p.name] = 1;
       var u = ugyByName[p.name];
       if (u) {                                         // 同時在 UGY 班表：以 UGY 班表為準
         if (sig(u) !== sig(p)) mismatch.push(p.name);
@@ -392,7 +398,15 @@ var EDCore = (function () {
     var mirrors = [], mirrorCols = [];
     (vs ? vs.people : []).forEach(function (p) {
       if (!p.shifts.length) return;
-      if ((p.pid && traineePid[p.pid]) || traineeName[p.name]) { mirrors.push(p.name); mirrorCols.push(p.col); return; }
+      // 主治表右側的「住院醫師鏡像欄」：人事號相同，或同名而人事號對不上（其中一邊沒填）。
+      // 同名但人事號不同（或同名的是沒有人事號的 UGY 學生）＝主治和學員剛好同名，是兩個人
+      var rp = rPidByName[p.name], other = traineeName[p.name] && p.pid && (rp ? rp !== p.pid : !rs || !rs.people.some(function (x) { return x.name === p.name && x.shifts.length; }));
+      if ((p.pid && traineePid[p.pid]) || (traineeName[p.name] && !other)) { mirrors.push(p.name); mirrorCols.push(p.col); return; }
+      if (other && people[p.name]) {
+        warnings.push(p.name + '：主治和學員同名（' + (people[p.name].pid ? '人事號 ' + people[p.name].pid + '、' : '') + p.pid + '），系統當成兩個人。');
+        addPerson({ name: p.name + '（' + p.pid + '）', base: p.name, pid: p.pid, col: p.col, shifts: p.shifts }, 'attending', '主治', '', 'VS');
+        return;
+      }
       addPerson(p, 'attending', '主治', '', 'VS');
     });
     // 找出主治表裡「住院醫師鏡像欄」連續成塊的起點
@@ -459,7 +473,7 @@ var EDCore = (function () {
     [vs, rs].concat(ugys).forEach(function (x) { if (x && x.hours) for (var c in x.hours) hours[c] = x.hours[c]; });
 
     function strip(p) {
-      return { name: p.name, pid: p.pid || '', type: p.type, tag: p.tag, source: p.source, autoType: p.autoType || (p.role === 'attending' ? '主治' : p.type),
+      return { name: p.name, base: p.base || p.name, pid: p.pid || '', type: p.type, tag: p.tag, source: p.source, autoType: p.autoType || (p.role === 'attending' ? '主治' : p.type),
         shifts: p.shifts.filter(function (s) { return s.d <= dim; }).sort(function (a, b) { return a.d - b.d; }) };
     }
     return {
@@ -473,7 +487,7 @@ var EDCore = (function () {
 
   return {
     normCode: normCode, normName: normName, periodOf: periodOf, kindOf: kindOf,
-    isNonClinical: isNonClinical, isTeaching: isTeaching, isOffsite: isOffsite,
+    isNonClinical: isNonClinical, isTeaching: isTeaching, isOffsite: isOffsite, isNoStudent: isNoStudent,
     parseMatrix: parseMatrix, parseTransposed: parseTransposed, parseLong: parseLong, parseAny: parseAny,
     buildModel: buildModel, traineeType: traineeType, GROUPS: GROUPS, WEEKDAY: WEEKDAY,
     aliasCode: aliasCode, bankGroup: bankGroup, pickItems: pickItems, hash32: hash32, parseRoster: parseRoster, toYMD: toYMD,

@@ -58,16 +58,18 @@
   function draftKey() { return 'draft.' + (H.q || 'self') + '.' + (ctx.pgy ? ctx.pgy.name : ''); }
   function init(keep, fromCache) {
     var old = st || {};
-    st = { shiftKey: 'manual', manual: { date: ctx.today, code: '' }, attending: '', items: ctx.items, skipped: [], scores: {}, patients: '', patientsLater: false, good: '', better: '', flag: false, pdNote: '', procs: [newProc()],
+    st = { shiftKey: 'manual', manual: { date: ctx.today, code: '' }, attending: '', items: ctx.items, skipped: [], scores: {}, notes: {}, noteOpen: {}, good: '', better: '', flag: false, pdNote: '', procs: [newProc()],
       mode: '已評', pin: '', remember: false, busy: false, error: '', done: null, loadingItems: false, pinMsg: '', touched: false, fromCache: fromCache, note: '' };
     if (!ctx.pgy) { draw(); return; }
     st.shiftKey = ctx.detected || (ctx.shifts[0] ? ctx.shifts[0].key : 'manual');
-    if (keep) ['attending', 'patients', 'patientsLater', 'good', 'better', 'flag', 'pdNote', 'mode', 'procs'].forEach(function (k) { if (old[k] !== undefined) st[k] = old[k]; });
+    if (keep) ['attending', 'notes', 'noteOpen', 'good', 'better', 'flag', 'pdNote', 'mode', 'procs'].forEach(function (k) { if (old[k] !== undefined) st[k] = old[k]; });
     var d = keep ? null : ED.store(draftKey());
     if (d && (Date.now() - d.savedAt > 12 * 3600e3)) { ED.store(draftKey(), null); d = null; }
-    if (d) { ['shiftKey', 'manual', 'attending', 'items', 'skipped', 'scores', 'patients', 'patientsLater', 'good', 'better', 'flag', 'pdNote', 'mode', 'procs'].forEach(function (k) { if (d[k] !== undefined) st[k] = d[k]; }); st.restored = true; st.touched = true; st.shiftChosen = true; }
+    if (d) { ['shiftKey', 'manual', 'attending', 'items', 'skipped', 'scores', 'notes', 'noteOpen', 'good', 'better', 'flag', 'pdNote', 'mode', 'procs'].forEach(function (k) { if (d[k] !== undefined) st[k] = d[k]; }); st.restored = true; st.touched = true; st.shiftChosen = true; }
+    st.notes = st.notes || {}; st.noteOpen = st.noteOpen || {};
     if (!st.procs || !st.procs.length) st.procs = [newProc()];
     if (st.shiftKey !== 'manual' && !shift()) st.shiftKey = ctx.shifts[0] ? ctx.shifts[0].key : 'manual';
+    if (shift() && shift().future) { var ok0 = ctx.shifts.filter(function (x) { return !x.future; })[0]; st.shiftKey = ok0 ? ok0.key : 'manual'; }   // 還沒開始的班不能評
     if (ctx.mode === 'self' && ctx.who) st.attending = ctx.who.name;
     st.attending = st.attending || defaultAttending();
     draw();
@@ -80,12 +82,11 @@
   }
   function signedAs(name) { return !!(ctx.who && ctx.who.name === name); }
   function asked() { return st.items.fixed.concat(st.items.pick); }
-  function patientsOk() { return st.patientsLater || /^\d{1,2}$/.test(String(st.patients)); }
   function target() { var s = shift(); return s ? { date: s.date, code: s.code } : { date: st.manual.date, code: st.manual.code.trim() }; }
   function cfgPw() { return ctx.cfg.needPw !== undefined ? ctx.cfg.needPw : ctx.cfg.needPin; }
   function needPw() { return st.attending && cfgPw() && !signedAs(st.attending); }
   /* Procedure EPA（選填）：一列＝一項 procedure＋信任等級 */
-  function newProc() { return { name: '', other: '', level: '' }; }
+  function newProc() { return { name: '', other: '', level: '', note: '' }; }
   function procCfg() { return ctx && ctx.cfg && ctx.cfg.proc; }
   function procName(p) { return p.name === '其他' ? '其他：' + String(p.other || '').trim() : p.name; }
   function procMissing() {
@@ -102,8 +103,8 @@
     var m = [], t = target();
     if (!st.attending) m.push('主治');
     if (!t.date || !t.code) m.push('班別');
+    else if (shift() && shift().future) m.push('班別（這班還沒開始）');
     if (st.mode === '已評') {
-      if (!patientsOk()) m.push('病人數');
       var n = asked().filter(function (it) { return !st.scores[it.code]; }).length;
       if (n) m.push(n + ' 題');
       if (ctx.cfg.requireText && !st.good.trim()) m.push('做得好');
@@ -117,10 +118,15 @@
     st.touched = true;
     if (st.done || !ctx.pgy) return;
     ED.store(draftKey(), { savedAt: Date.now(), shiftKey: st.shiftKey, manual: st.manual, attending: st.attending, items: st.items, skipped: st.skipped,
-      scores: st.scores, patients: st.patients, patientsLater: st.patientsLater, good: st.good, better: st.better, flag: st.flag, pdNote: st.pdNote, mode: st.mode, procs: st.procs });
+      scores: st.scores, notes: st.notes, noteOpen: st.noteOpen, good: st.good, better: st.better, flag: st.flag, pdNote: st.pdNote, mode: st.mode, procs: st.procs });
   }
 
   /* ---------- 畫面 ---------- */
+  // 每題、每項 procedure 下面的「建議」（選填，PGY 看得到）：平常收起來，按一下才展開
+  function noteBox(act, key, val, open, label) {
+    if (!open && !val) return '<button type="button" class="ev-link ev-addnote" data-act="' + act + 'open" data-k="' + esc(key) + '">＋ 建議（選填）</button>';
+    return '<div class="ev-note-in"><label class="small"><b>建議</b><span class="ev-opt">選填・PGY 看得到</span></label><textarea data-act="' + act + '" data-k="' + esc(key) + '" rows="2" maxlength="300" placeholder="' + esc(label) + '">' + esc(val || '') + '</textarea></div>';
+  }
   function itemHtml(it, swappable) {
     var v = st.scores[it.code] || 0, h = '<section class="ev-item" data-code="' + esc(it.code) + '">';
     h += '<div class="ev-q"><b>' + esc(it.title) + '</b>' + (it.fixed ? '<span class="ev-opt">每次都問</span>' : '') + '</div>';
@@ -135,6 +141,7 @@
         '<ol>' + it.basis.map(function (b) { return '<li>' + esc(strip(b)) + '</li>'; }).join('') + '</ol></details>';
     }
     if (it.code === 'E0' && v === 1) h += '<p class="ev-note warn">選 1 分時，建議在下方「只給計畫主持人」勾選需要關注。</p>';
+    h += noteBox('inote', it.code, st.notes[it.code], st.noteOpen[it.code], '這一題下次可以怎麼做得更好');
     if (swappable && st.items.alt.length) h += '<button type="button" class="ev-swap" data-act="swap" data-code="' + esc(it.code) + '"><i aria-hidden="true">↻</i><span>今天沒觀察到，換一題' + (it.skipWhen ? '<small>' + esc(it.skipWhen) + '</small>' : '') + '</span></button>';
     return h + '</section>';
   }
@@ -149,11 +156,12 @@
         h += '<div class="ev-opts ev-epa" role="radiogroup" aria-label="' + esc(procName(p)) + ' 的信任等級">' + C.levels.map(function (lv) {
           return '<button type="button" role="radio" data-act="proclv" data-i="' + i + '" data-v="' + lv[0] + '" aria-checked="' + (p.level === lv[0]) + '"><i>' + lv[0] + '</i><span>' + esc(lv[1]) + '</span></button>';
         }).join('') + '</div>';
+        h += noteBox('pnote', String(i), p.note, p.noteOpen, '這項 procedure 下次可以注意什麼');
       }
       h += '</div>';
     });
     var last = st.procs[st.procs.length - 1];
-    if (st.procs.length < (C.max || 3) && last && last.name && last.level) h += '<button type="button" class="ev-link" data-act="procadd">＋ 再加一項 procedure</button>';
+    if (st.procs.length < (C.max || 3) && last && last.name && last.level) h += '<button type="button" class="ev-link" data-act="procadd">＋ 再加一項 procedure（同一項做了兩次也可以再加）</button>';
     return h + '</section>';
   }
   function pgySelect() {
@@ -182,7 +190,12 @@
   function draw() {
     var focus = captureFocus();
     if (st.done) {
-      root.innerHTML = head() + '<main class="wrap"><div class="ev ev-done"><div class="ev-ok" aria-hidden="true">✓</div><h2>已送出，謝謝！</h2><p class="ev-sub">' + esc(st.done.message) + '</p>' +
+      // v3.8：PGY 自己的手機交給主治填 → 送出後直接換 PGY 填這班的病人數（也可以之後在自己的頁面填）
+      var at = st.done.at, pd = st.done.patDone, patH = '';
+      if (ownPhone() && at && at.mode !== 'PGY未到') patH = '<section class="card pcard ev-pat"><b>' + esc(ctx.pgy.name) + '：這班看了幾位病人？</b><p class="small muted">主治填完了，換你填這班的病人數（也可以之後在自己的頁面填）。</p>' +
+        (pd !== undefined ? '<p class="ok">已記錄 ' + esc(pd) + ' 位 ✓</p>' : '<span class="pedit big"><button type="button" data-act="evpstep" data-v="-1" aria-label="減一">−</button><input type="number" inputmode="numeric" min="0" max="99" id="ev-pn" placeholder="0" aria-label="這班的病人數">' +
+          '<button type="button" data-act="evpstep" data-v="1" aria-label="加一">+</button><button type="button" class="btn sm" data-act="evpsave">儲存</button></span>') + '</section>';
+      root.innerHTML = head() + '<main class="wrap"><div class="ev ev-done"><div class="ev-ok" aria-hidden="true">✓</div><h2>已送出，謝謝！</h2><p class="ev-sub">' + esc(st.done.message) + '</p>' + patH +
         '<p><button type="button" class="ev-link" data-act="edit">按錯了？回去修改（24 小時內，會取代剛剛那份）</button></p>' +
         (H.v === 'att' || ctx.mode === 'self' || me() ? '<p><a class="btn ghost" href="' + esc(ED.base()) + '">回我的班表</a></p>' : '') + '</div></main>';
       return;
@@ -195,7 +208,7 @@
     // 班別
     h += '<div class="ev-row"><label for="ev-shift">班別</label><select id="ev-shift" data-act="shift">';
     ctx.shifts.forEach(function (x) {
-      h += '<option value="' + esc(x.key) + '"' + (x.key === st.shiftKey ? ' selected' : '') + '>' + esc(x.label + '　' + x.code + ' ' + x.period) + (x.key === ctx.detected ? '（現在這班）' : '') + '</option>';
+      h += '<option value="' + esc(x.key) + '"' + (x.key === st.shiftKey ? ' selected' : '') + (x.future ? ' disabled' : '') + '>' + esc(x.label + '　' + x.code + ' ' + x.period) + (x.future ? '（還沒開始）' : x.key === ctx.detected ? '（現在這班）' : '') + '</option>';
     });
     h += '<option value="manual"' + (st.shiftKey === 'manual' ? ' selected' : '') + '>班表上沒有／其他日期…</option></select></div>';
     if (st.shiftKey === 'manual') h += '<div class="ev-row two"><input type="date" data-act="mdate" value="' + esc(st.manual.date) + '" min="' + esc(backDay(ctx.today)) + '" max="' + esc(ctx.today) + '" aria-label="日期"><input type="text" data-act="mcode" value="' + esc(st.manual.code) + '" placeholder="班別代號，例 D" aria-label="班別代號" maxlength="8" autocapitalize="off"></div>';
@@ -217,11 +230,6 @@
       h += '<div class="ev-mode"><b>' + esc(st.mode === '互動太少' ? '今天互動太少，先不評' : 'PGY 今天沒有跟到我') + '</b><br><span class="small muted">' +
         esc(st.mode === '互動太少' ? '會記錄下來，但不算完成評量。' : '這一班不列入你的應評。') + '</span><br><button type="button" class="ev-link" data-act="mode" data-v="已評">改回正常評量</button></div>';
     } else {
-      h += '<section class="ev-item' + (st.patientsLater ? ' later' : '') + '"><div class="ev-q"><b>今天他看了幾個病人？</b><span class="ev-req">必填，或之後再補</span></div><div class="ev-ask">問 PGY 或看系統都可以，填大約的數字。</div>' +
-        '<div class="ev-num"><button type="button" data-act="pm" data-v="-1" aria-label="減一"' + (st.patientsLater ? ' disabled' : '') + '>−</button><input type="number" inputmode="numeric" min="0" max="99" data-act="patients" value="' + esc(st.patients) + '" aria-label="病人數" placeholder="0"' + (st.patientsLater ? ' disabled' : '') + '><button type="button" data-act="pm" data-v="1" aria-label="加一"' + (st.patientsLater ? ' disabled' : '') + '>+</button></div>' +
-        '<div class="ev-quick">' + [5, 8, 10, 12, 15, 20].map(function (n) { return '<button type="button" data-act="pset" data-v="' + n + '"' + (st.patientsLater ? ' disabled' : '') + '>' + n + '</button>'; }).join('') + '</div>' +
-        '<button type="button" class="ev-later" data-act="plater" aria-pressed="' + st.patientsLater + '"><i aria-hidden="true">' + (st.patientsLater ? '✓' : '') + '</i>現在不知道，之後再補</button>' +
-        (st.patientsLater ? '<p class="ev-note">送出後到首頁「病人數待補」補上（沒有時間限制）。</p>' : '') + '</section>';
       if (ctx.last) h += '<div class="ev-last"><span>上次給他的建議（' + esc(ED.md(ctx.last.date)) + ' ' + esc(ctx.last.att) + '）</span>' + esc(ctx.last.text) + '</div>';
       if (st.loadingItems) h += '<p class="ev-sub">題目載入中…</p>';
       else { st.items.fixed.forEach(function (it) { h += itemHtml(it, false); }); st.items.pick.forEach(function (it) { h += itemHtml(it, true); }); }
@@ -250,14 +258,17 @@
     root.innerHTML = h + '</div></div></main>';
     restoreFocus(focus);
   }
+  // 重畫後把游標放回原本的輸入框。下拉選單、日期、勾選框不要：iPhone 上程式聚焦下拉選單會把選單再打開一次
   function captureFocus() {
     var a = document.activeElement;
     if (!a || !root.contains(a) || !a.getAttribute('data-act')) return null;
-    return { act: a.getAttribute('data-act'), s: a.selectionStart, e: a.selectionEnd };
+    var tag = a.tagName, type = String(a.type || '').toLowerCase();
+    if (tag === 'SELECT' || tag === 'BUTTON' || type === 'checkbox' || type === 'radio' || type === 'date') return null;
+    return { act: a.getAttribute('data-act'), i: a.getAttribute('data-i'), k: a.getAttribute('data-k'), s: a.selectionStart, e: a.selectionEnd };
   }
   function restoreFocus(f) {
     if (!f) return;
-    var el = root.querySelector('[data-act="' + f.act + '"]');
+    var el = root.querySelector('[data-act="' + f.act + '"]' + (f.i !== null ? '[data-i="' + f.i + '"]' : '') + (f.k !== null ? '[data-k="' + f.k + '"]' : ''));
     if (!el) return;
     try { el.focus({ preventScroll: true }); if (f.s !== null && f.s !== undefined && el.setSelectionRange) el.setSelectionRange(f.s, f.e); } catch (e) { /* 不能選取的欄位 */ }
   }
@@ -307,16 +318,22 @@
         st.items.pick[idx] = next; saveDraft(); draw();
         var sec = root.querySelector('.ev-item[data-code="' + next.code + '"]'); if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: 'center' });
       }
-    } else if (act === 'pm' || act === 'pset') {
-      var n = act === 'pset' ? +t.getAttribute('data-v') : Math.max(0, Math.min(99, (parseInt(st.patients, 10) || 0) + +t.getAttribute('data-v')));
-      st.patients = String(n); var inp = root.querySelector('[data-act=patients]'); if (inp) inp.value = st.patients; saveDraft(); refreshBar();
-    } else if (act === 'plater') { st.patientsLater = !st.patientsLater; if (st.patientsLater) st.patients = ''; saveDraft(); draw(); }
+    } else if (act === 'inoteopen') { st.noteOpen[t.getAttribute('data-k')] = true; draw(); var ta = root.querySelector('[data-act=inote][data-k="' + t.getAttribute('data-k') + '"]'); if (ta) ta.focus(); }
+    else if (act === 'pnoteopen') { var pp = st.procs[+t.getAttribute('data-k')]; if (pp) { pp.noteOpen = true; draw(); var tb = root.querySelector('[data-act=pnote][data-k="' + t.getAttribute('data-k') + '"]'); if (tb) tb.focus(); } }
     else if (act === 'mode') { st.mode = t.getAttribute('data-v'); st.error = ''; saveDraft(); draw(); window.scrollTo(0, 0); }
     else if (act === 'forgot') {
       st.pinMsg = '處理中…'; draw();
       ED.call('forgotPw', { name: st.attending }).then(function (r) { st.pinMsg = r.message; draw(); }, function (er) { st.pinMsg = er.message; draw(); });
     } else if (act === 'send') send();
     else if (act === 'edit') { st.done = null; st.error = ''; draw(); }
+    else if (act === 'evpstep') { var pn = root.querySelector('#ev-pn'); if (pn) pn.value = Math.max(0, Math.min(99, (parseInt(pn.value, 10) || 0) + +t.getAttribute('data-v'))); }
+    else if (act === 'evpsave') {
+      var pi2 = root.querySelector('#ev-pn'), pv2 = pi2 ? String(pi2.value).trim() : '';
+      if (!/^\d{1,2}$/.test(pv2)) { ED.toast('請填 0–99 的病人數'); if (pi2) pi2.focus(); return; }
+      t.disabled = true;
+      ED.call('pgyPatients', { date: st.done.at.date, code: st.done.at.code, n: pv2 }).then(function () { st.done.patDone = +pv2; ED.toast('已記錄病人數 ' + pv2 + ' 位'); draw(); },
+        function (er) { t.disabled = false; ED.toast(er.message || '沒有存成功'); });
+    }
     else if (act === 'monthpanel') monthPanel();
     else if (act === 'proclv') {
       var pi = +t.getAttribute('data-i'), pv = t.getAttribute('data-v');
@@ -343,7 +360,8 @@
     if (act === 'good') st.good = t.value;
     else if (act === 'better') st.better = t.value;
     else if (act === 'pd') st.pdNote = t.value;
-    else if (act === 'patients') { st.patients = t.value.replace(/\D/g, '').slice(0, 2); }
+    else if (act === 'inote') { st.notes[t.getAttribute('data-k')] = t.value; }
+    else if (act === 'pnote') { var pq = st.procs[+t.getAttribute('data-k')]; if (pq) pq.note = t.value; }
     else if (act === 'pin') { st.pin = t.value.replace(/\D/g, '').slice(0, 8); if (t.value !== st.pin) t.value = st.pin; st.touched = true; refreshBar(); return; }
     else if (act === 'mcode') st.manual.code = t.value.trim();
     else if (act === 'procother') { var po = st.procs[+t.getAttribute('data-i')]; if (po) po.other = t.value; }
@@ -359,17 +377,18 @@
       flag: st.flag, pdNote: st.pdNote.trim(), pw: signed ? '' : st.pin, remember: !signed && st.remember };
     if (st.mode === '已評') {
       payload.asked = asked().map(function (it) { return it.code; });
-      payload.scores = st.scores; payload.patients = st.patientsLater ? '' : parseInt(st.patients, 10); payload.patientsLater = !!st.patientsLater;
+      payload.scores = st.scores;
+      payload.itemNotes = {}; payload.asked.forEach(function (c) { var nt = String(st.notes[c] || '').trim(); if (nt) payload.itemNotes[c] = nt; });
       payload.good = st.good.trim(); payload.better = st.better.trim();
       payload.skipped = st.skipped.filter(function (c) { return payload.asked.indexOf(c) < 0; });
-      if (procCfg()) payload.procs = st.procs.filter(function (p) { return p.name && p.level; }).map(function (p) { return { name: procName(p), level: p.level }; });
+      if (procCfg()) payload.procs = st.procs.filter(function (p) { return p.name && p.level; }).map(function (p) { return { name: procName(p), level: p.level, note: String(p.note || '').trim() }; });
     }
     st.busy = true; st.error = ''; refreshBar();
     var b = root.querySelector('[data-act=send]'); if (b) b.textContent = '送出中…';
     ED.call('submit', { q: H.q || undefined, payload: payload }).then(function (res) {
       if (res.session) { ED.setSess(res.session, true); ctx.who = { name: res.session.name, title: res.session.title }; }
       ED.store(draftKey(), null);
-      st.busy = false; st.pin = ''; st.done = res; draw(); window.scrollTo(0, 0);
+      st.busy = false; st.pin = ''; st.done = res; st.done.at = { date: t.date, code: t.code, mode: st.mode }; draw(); window.scrollTo(0, 0);
     }, function (err) {
       st.busy = false; st.error = err.message || '沒有送出，請再試一次';
       if (err.code === 'pw' || err.code === 'locked') st.pin = '';
