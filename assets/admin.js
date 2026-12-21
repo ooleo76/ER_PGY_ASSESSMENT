@@ -3,9 +3,10 @@
   'use strict';
   var esc = ED.esc, root = document.getElementById('app');
   var S = { rp: '', role: '', B: null, tab: '', upload: null, pf: '全部', q: '', bank: null, evals: null, evalMonth: '', cards: null, cardMonth: '', settings: null, check: null, busy: false,
+    sw: null, swMonth: '', swRows: [], swNote: '', swCheck: null,
     lk: null, lkMonth: '', lkView: 'att', rep: null, repMonth: '', pr: null, prMonth: '', prSel: '', attn: null, attnF: '未處理', pk: 'att', prog: null, progMonth: '', progView: 'att', progTodo: false, progSub: 'grid', end: null };
-  var FULL_TABS = [['home', '總覽'], ['sched', '班表'], ['lookup', '配對查詢'], ['people', '人員'], ['qr', 'QR 卡片'], ['bank', '題庫'], ['evals', '評量'], ['prog', '進度'], ['report', '補助'], ['pgy', 'PGY 分析'], ['attn', '需要關注'], ['set', '設定']];
-  var CHIEF_TABS = [['sched', '班表'], ['lookup', '配對查詢'], ['people', '人員'], ['qr', 'QR 卡片']];
+  var FULL_TABS = [['home', '總覽'], ['sched', '班表'], ['swap', '調班'], ['lookup', '配對查詢'], ['people', '人員'], ['qr', 'QR 卡片'], ['bank', '題庫'], ['evals', '評量'], ['prog', '進度'], ['report', '補助'], ['pgy', 'PGY 分析'], ['attn', '需要關注'], ['set', '設定']];
+  var CHIEF_TABS = [['sched', '班表'], ['swap', '調班'], ['lookup', '配對查詢'], ['people', '人員'], ['qr', 'QR 卡片']];
   var ATT_TITLES = ['主治', '排除'], PGY_TITLES = ['PGY1', 'PGY2', '急診住院醫師', '外訓住院醫師', '牙科Intern', 'UGY', '排除'];
   var KINDS = { VS: '主治', R: '住院醫師', UGY: 'UGY／牙科' };
   var LV = Charts.LV;
@@ -93,7 +94,7 @@
       'GitHub 上的網頁檔案還沒全部更新，請重新上傳後重新整理。') + '</div>';
   }
   function view(h) { var p = document.getElementById('pane'); if (p) p.innerHTML = vwarn() + h; }
-  function pane() { ({ home: vHome, sched: vSched, lookup: vLookup, people: vPeople, qr: vQr, bank: vBank, evals: vEvals, prog: vProg, report: vReport, pgy: vPgy, attn: vAttn, set: vSet })[S.tab](); }
+  function pane() { ({ home: vHome, sched: vSched, swap: vSwap, lookup: vLookup, people: vPeople, qr: vQr, bank: vBank, evals: vEvals, prog: vProg, report: vReport, pgy: vPgy, attn: vAttn, set: vSet })[S.tab](); }
   function monthOpts(list, cur, act) {
     return '<select data-act="' + act + '" aria-label="月份">' + list.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + ED.monthLabel(m) + '</option>'; }).join('') + '</select>';
   }
@@ -188,6 +189,7 @@
         if (c.warnings.length) h += '<p class="warn">' + c.warnings.map(esc).join('<br>') + '</p>';
         if ((c.plannedMissing || []).length) h += '<p class="small warn"><b>預定這個月來、但班表上找不到：</b>' + c.plannedMissing.map(esc).join('、') + '（姓名和班表不一樣，或沒有排班；這個月不列入評量）</p>';
         if ((c.dupNames || []).length) h += '<p class="small warn"><b>人員表有重複的名字：</b>' + c.dupNames.map(function (x) { return esc(x.name) + '（' + x.who.map(esc).join('、') + '）'; }).join('；') + '。系統用名字認人，請在試算表把其中一位的姓名改成可以區分的寫法（例如加上人事號）。</p>';
+        if ((c.swapsBad || []).length) h += '<p class="small warn"><b>調班紀錄沒有套用：</b>' + c.swapsBad.map(function (x) { return esc(ED.md(x.date)) + ' ' + esc(x.code) + ' ' + esc(x.from) + '→' + esc(x.to) + '（' + esc(x.why) + '）'; }).join('；') + '。多半是重新上傳的班表已經改過這一班；到「調班」取消那一筆，或重新登記。</p>';
         if ((c.dupPids || []).length) h += '<p class="small warn"><b>同一個人事號有兩筆人員資料：</b>' + c.dupPids.map(function (x) { return esc(x.pid) + '：' + x.who.map(esc).join('、'); }).join('；') + '。可能是以前班表寫法不同，系統各建了一筆。請留下一筆（另一筆的人事號清掉或停用），需要的話再按「重新產生配對」。</p>';
         if ((c.renamed || []).length) h += '<p class="small"><b>用人事號認人：</b>' + c.renamed.map(function (x) { return '班表上的「' + esc(x.from) + '」' + (x.pid ? '（' + esc(x.pid) + '）' : '') + ' → ' + esc(x.to); }).join('、') +
           '。班表寫法不同、或和別人同名時，系統依人事號對應到人員表；同名的不同人，名字後面加人事號區分。如果其實是同一人，請把人員表的人事號改成和班表一樣。</p>';
@@ -217,12 +219,106 @@
   }
 
   /* ---------- 配對查詢（全科班表；只在管理頁） ---------- */
+  /* ---------- 調班（v3.9）：小幅更改班表，不動班表 Excel ---------- */
+  var WDN = ['日', '一', '二', '三', '四', '五', '六'];
+  function swDay(month, d) { var y = +month.slice(0, 4), m = +month.slice(5, 7); return m + '/' + d + '（' + WDN[new Date(y, m - 1, d).getDay()] + '）'; }
+  function swDate(month, d) { return month + '-' + (d < 10 ? '0' : '') + d; }
+  function swBlank() { return { from: '', slot: '', to: '' }; }
+  // 這一筆之前（同一次登記的前幾筆）套用後，某位主治某一天的班
+  function swDayShifts(name, d, upto) {
+    var a = (S.sw.atts.filter(function (x) { return x.name === name; })[0] || { shifts: [] });
+    var list = a.shifts.filter(function (x) { return x[0] === d; }).map(function (x) { return [x[1], x[2], x[3]]; });
+    S.swRows.slice(0, upto).forEach(function (r) {
+      if (!r.slot || !r.from || !r.to) return;
+      var p = r.slot.split('|'), rd = +p[0], code = p[1];
+      if (rd !== d) return;
+      if (r.from === name) list = list.filter(function (x) { return x[0] !== code; });
+      if (r.to === name && !list.some(function (x) { return x[0] === code; })) list.push([code, '', 1]);
+    });
+    return list;
+  }
+  function swInfo(r, i) {
+    if (!r.from || !r.slot) return '';
+    var p = r.slot.split('|'), d = +p[0], code = p[1], trs = (S.sw.trainees || {})[d + '|' + code] || [], h = '';
+    h += '<span>這班的學員：' + (trs.length ? trs.map(esc).join('、') : '沒有') + '</span>';
+    if (r.to) {
+      var other = swDayShifts(r.to, d, i).filter(function (x) { return x[0] !== code; }), same = swDayShifts(r.to, d, i).some(function (x) { return x[0] === code; });
+      if (same) h += '<span class="warn">' + esc(r.to) + ' 這天本來就是 ' + esc(code) + ' 班</span>';
+      h += other.length ? '<span class="warn">' + esc(r.to) + ' 這天還有：' + other.map(function (x) { return esc(x[0]) + (x[2] === 0 ? '（非臨床）' : ''); }).join('、') + '（不擋，存之前會再列出來）</span>' : '<span class="muted">' + esc(r.to) + ' 這天沒有其他班</span>';
+    }
+    return h;
+  }
+  function vSwap() {
+    var m = S.swMonth || now();
+    if (!S.sw || S.sw.month !== m) {
+      view('<p class="muted">讀取中…</p>');
+      adm('swapData', { month: m }).then(function (d) { S.sw = d; if (!S.swRows.length) S.swRows = [swBlank()]; vSwap(); }, function (e) { view('<p class="warn">' + esc(e.message) + '</p>'); });
+      return;
+    }
+    var D = S.sw, h = '<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(monthsAll(), m, 'swmonth') + '</label></div>';
+    h += '<div class="card swcard"><h3 style="margin-top:0">登記調班</h3><p class="small muted">小幅更改用，不必改班表 Excel。選原本的主治、他這個月的那一班，再選換給誰；互調就登記兩筆（按「新增一筆」會帶入反方向）。' +
+      '存了以後，配對、主治的班表、進度與補助都照調班後的算；之後重新上傳這個月的班表，調班紀錄照樣套用。</p>';
+    if (!D.has) { view(h + '<p class="empty">' + ED.monthLabel(m) + '還沒有班表，請先到「班表」上傳。</p></div>'); return; }
+    if (D.archived) { view(h + '<p class="warn">這個學年度已封存，不能再調班。</p></div>' + swListHtml(D)); return; }
+    var byName = {}; D.atts.forEach(function (a) { byName[a.name] = a; });
+    S.swRows.forEach(function (r, i) {
+      var a = byName[r.from];
+      h += '<div class="swrow"><span class="swn">' + (i + 1) + '</span>' +
+        '<label class="fld"><span>原本的主治</span><select data-act="swfrom" data-i="' + i + '"><option value="">選主治</option>' + D.atts.filter(function (x) { return x.shifts.length; }).map(function (x) { return '<option' + (x.name === r.from ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="fld"><span>日期・班別</span><select data-act="swslot" data-i="' + i + '"' + (a ? '' : ' disabled') + '><option value="">' + (a ? '選他的班' : '先選主治') + '</option>' +
+        (a ? a.shifts.map(function (x) { var v = x[0] + '|' + x[1]; return '<option value="' + esc(v) + '"' + (v === r.slot ? ' selected' : '') + '>' + esc(swDay(m, x[0]) + ' ' + x[1] + ' ' + (x[3] === 0 ? '非臨床' : x[3] === 2 ? '院外' : x[2] || '') + (x[4] ? '（調班自 ' + x[4] + '）' : '')) + '</option>'; }).join('') : '') + '</select></label>' +
+        '<label class="fld"><span>換給</span><select data-act="swto" data-i="' + i + '"><option value="">選主治</option>' + D.people.filter(function (n) { return n !== r.from; }).map(function (n) { return '<option' + (n === r.to ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
+        (S.swRows.length > 1 ? '<button type="button" class="btn ghost sm" data-act="swdel" data-i="' + i + '" aria-label="刪除第 ' + (i + 1) + ' 筆">刪除</button>' : '') +
+        '<div class="swinfo small">' + swInfo(r, i) + '</div></div>';
+    });
+    h += '<div class="row"><button type="button" class="btn ghost" data-act="swadd">＋ 新增一筆調班</button></div>' +
+      '<label class="fld"><span>說明（選填，例如原因）</span><input data-act="swnote" maxlength="200" value="' + esc(S.swNote) + '"></label>' +
+      '<div class="row"><button type="button" class="btn" data-act="swcheck">檢查</button><span class="small muted">檢查會列出同一天兩班、這班的學員與評量的變化；沒有錯誤才能儲存。</span></div>';
+    if (S.swCheck) h += swCheckHtml(S.swCheck, m);
+    h += '</div>' + swListHtml(D);
+    view(h);
+  }
+  function swCheckHtml(C, m) {
+    var h = '<div class="swres" id="swres">';
+    if (C.errors.length) return h + '<p class="warn"><b>有錯誤，請修正後再檢查：</b></p><ul class="small">' + C.errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div>';
+    h += '<h3>檢查結果</h3>';
+    h += C.conflicts.length ? '<p class="warn"><b>同一個人同一天有兩班以上（提醒，不擋）：</b>' + C.conflicts.map(function (c) { return esc(c.name) + ' ' + esc(ED.md(c.date)) + '：' + c.codes.map(esc).join('、'); }).join('；') + '</p>' : '<p class="small ok">沒有人同一天有兩班。</p>';
+    if (C.dupSlots.length) h += '<p class="warn"><b>同一班變成兩位主治：</b>' + C.dupSlots.map(function (x) { return esc(ED.md(x.date)) + ' ' + esc(x.code) + '：' + x.names.map(esc).join('、'); }).join('；') + '</p>';
+    h += '<ul class="swlist">' + C.rows.map(function (r) {
+      var ef = C.effects.filter(function (e) { return e.date === r.date && e.code === r.code && e.kind !== 'mine'; });
+      return '<li><b>' + esc(ED.md(r.date)) + '（' + esc(r.wd) + '） ' + esc(r.code) + '　' + esc(r.from) + ' → ' + esc(r.to) + '</b><br><span class="small">這班的學員：' + (r.trainees.length ? r.trainees.map(function (t) { return esc(t.tr) + '（' + esc(t.title) + '）'; }).join('、') : '沒有') + '</span>' +
+        ef.map(function (e) {
+          var t = e.kind === 'in' ? esc(e.att) + ' 評了 ' + esc(e.pgy) + '：原本是班表外，調班後算班表內（會算進補助）' :
+            e.kind === 'out' ? esc(e.att) + ' 評了 ' + esc(e.pgy) + '：原本在這一班，調班後變成班表外（評量還在，補助另外列出）' :
+            e.kind === 'other' ? esc(e.att) + ' 接手後，' + esc(e.pgy) + ' 已經由 ' + esc(e.by) + ' 評過（不用再評）' : esc(e.att) + ' 接手後，要評 ' + esc(e.pgy);
+          return '<br><span class="small' + (e.kind === 'out' ? ' warn' : '') + '">・' + t + '</span>';
+        }).join('') + '</li>';
+    }).join('') + '</ul>';
+    if (!C.detail && C.effectCount) { var n = C.effectCount; h += '<p class="small">評量的變化：' + n.in + ' 份會變成班表內、' + n.out + ' 份會變成班表外；接手的主治有 ' + n.todo + ' 位 PGY 要評（總醫師看不到評量明細）。</p>'; }
+    return h + '<div class="row"><button type="button" class="btn" data-act="swsave">確認儲存（' + C.rows.length + ' 筆）</button></div></div>';
+  }
+  function swListHtml(D) {
+    var h = '<div class="card"><h3 style="margin-top:0">' + ED.monthLabel(D.month) + '的調班紀錄</h3>';
+    if (!D.swaps.length) return h + '<p class="empty">還沒有調班紀錄。</p></div>';
+    h += '<div class="scroll"><table class="ad-tb"><thead><tr><th>日期</th><th>班別</th><th>原主治 → 新主治</th><th>說明</th><th>登記</th><th>狀態</th><th></th></tr></thead><tbody>' + D.swaps.map(function (w) {
+      var st = !w.active ? '<span class="muted">已取消</span>' : w.applied ? '<span class="ok">有效</span>' : '<span class="warn">沒有套用：' + esc(w.why) + '</span>';
+      return '<tr' + (w.active ? '' : ' class="dim"') + '><td>' + esc(ED.md(w.date)) + '</td><td><code>' + esc(w.code) + '</code></td><td>' + esc(w.from) + ' → ' + esc(w.to) + '</td><td class="small">' + esc(w.note) + '</td>' +
+        '<td class="small muted">' + esc(w.by) + '・' + esc(String(w.ts).slice(5, 16).replace('-', '/')) + '</td><td class="small">' + st + '</td>' +
+        '<td>' + (D.archived ? '' : '<button type="button" class="btn ghost sm" data-act="' + (w.active ? 'swcancel' : 'swrestore') + '" data-v="' + w.id + '">' + (w.active ? '取消' : '恢復') + '</button>') + '</td></tr>';
+    }).join('') + '</tbody></table></div><p class="small muted">取消後回到原本的班表（可以再恢復）；每一次登記、取消都記在「修改紀錄」。</p></div>';
+    return h;
+  }
+  function swItems() {
+    return S.swRows.filter(function (r) { return r.from || r.slot || r.to; }).map(function (r) { var p = (r.slot || '|').split('|'); return { date: p[0] ? swDate(S.sw.month, +p[0]) : '', code: p[1] || '', from: r.from, to: r.to }; });
+  }
+
   function vLookup() {
     if (!S.lk || (S.lkMonth && S.lk.month !== S.lkMonth)) {
       view('<p class="muted">讀取班表…</p>');
       adm('lookup', { month: S.lkMonth }).then(function (d) {
         S.lk = d; S.lkMonth = d.month;
         S.lkM = d.vs || d.r || d.ugy.length ? EDCore.buildModel({ vs: d.vs, r: d.r, ugy: d.ugy, includeTeaching: false, roleOverrides: d.overrides }) : null;
+        if (S.lkM && (d.swaps || []).length && EDCore.applySwaps) EDCore.applySwaps(S.lkM, d.swaps);   // 調班照樣套用
         vLookup();
       }, function (e) { view('<p class="warn">' + esc(e.message) + '</p>'); });
       return;
@@ -231,7 +327,7 @@
     if (ui.month !== S.lk.month) { ['attFrom', 'attTo', 'trFrom', 'trTo'].forEach(function (k) { delete ui[k]; }); ui.month = S.lk.month; }
     view('<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(S.lk.months.length ? S.lk.months : [S.lk.month], S.lk.month, 'lkmonth') + '</label>' +
       '<div class="chips"><button type="button" class="chip" data-act="lkview" data-v="att" aria-pressed="' + (S.lkView === 'att') + '">主治視角</button><button type="button" class="chip" data-act="lkview" data-v="tr" aria-pressed="' + (S.lkView === 'tr') + '">學員視角</button></div></div>' +
-      '<p class="small muted">同一天、同一個班別代號＝一起上班。名字後面是職級：急診R、外訓R、PGY1／PGY2、牙科intern、UGY。</p><div id="lk"></div>');
+      '<p class="small muted">同一天、同一個班別代號＝一起上班。名字後面是職級：急診R、外訓R、PGY1／PGY2、牙科intern、UGY。' + ((S.lk.swaps || []).length ? '這個月有 ' + S.lk.swaps.length + ' 筆調班，已經套用（看「調班」分頁）。' : '') + '</p><div id="lk"></div>');
     var el = document.getElementById('lk');
     if (!S.lkM) { el.innerHTML = '<p class="empty">這個月還沒有班表。</p>'; return; }
     var opts = { onChange: function () { ED.store('lk.ui', ui); }, copy: function (text) { if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { ED.toast('已複製，可貼到 Excel'); }); } };
@@ -524,12 +620,13 @@
     return g;
   }
   function progStats(rows, hours, byAtt) {
+    var all = rows; if (byAtt) rows = rows.filter(function (r) { return !r.outside; });   // v3.9：主治視角只算線上班表（含調班）的班；班表外另外標
     var c = function (k) { return rows.filter(function (r) { return pclass(r) === k; }).length; };
     var withN = rows.filter(function (r) { return has(r.patients); });
     var sum = withN.reduce(function (t, r) { return t + r.patients; }, 0), avg = withN.length ? sum / withN.length : null;
     return { shifts: rows.filter(function (r) { return r.status !== '不列入'; }).length, done: c('done') + c('late') + c('fill'), late: c('late'), miss: c('miss'), wait: c('wait'), ex: c('ex'),
       fill: byAtt ? c('fill') : rows.filter(function (r) { return r.needN && !has(r.patients); }).length, n: withN.length,
-      avg: avg === null ? null : Math.round(avg * 10) / 10, pph: avg === null ? null : Math.round(avg / hours * 100) / 100 };
+      avg: avg === null ? null : Math.round(avg * 10) / 10, pph: avg === null ? null : Math.round(avg / hours * 100) / 100, outside: all.length - rows.length };
   }
   function progBar(m, list) {
     return '<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(list, m, 'progmonth') + '</label>' +
@@ -569,7 +666,7 @@
       var rows = G[n], st = stat[n], byDay = {};
       rows.forEach(function (r) { var dd = +r.date.slice(8, 10); (byDay[dd] = byDay[dd] || []).push(r); });
       h += '<tr><th class="nm">' + esc(n) + (byAtt ? '' : ' <small>' + esc(rows[0].grade || 'PGY') + '</small>') + '</th>' +
-        '<td class="n">' + st.shifts + '</td><td class="n">' + st.done + (st.late ? '<small class="p-late-t">（' + st.late + ' 逾時）</small>' : '') + '</td><td class="n' + (st.miss ? ' warn' : '') + '">' + st.miss + '</td><td class="n' + (st.fill && !byAtt ? ' warn' : byAtt ? ' muted' : '') + '">' + st.fill + '</td>' +
+        '<td class="n">' + st.shifts + '</td><td class="n">' + st.done + (st.late ? '<small class="p-late-t">（' + st.late + ' 逾時）</small>' : '') + (st.outside ? '<small class="muted">（另有班表外 ' + st.outside + '）</small>' : '') + '</td><td class="n' + (st.miss ? ' warn' : '') + '">' + st.miss + '</td><td class="n' + (st.fill && !byAtt ? ' warn' : byAtt ? ' muted' : '') + '">' + st.fill + '</td>' +
         '<td class="n">' + (st.avg === null ? '—' : st.avg) + '</td><td class="n last' + (R.target && st.pph !== null && st.pph < R.target ? ' below' : '') + '">' + (st.pph === null ? '—' : st.pph) + '</td>' + days.map(function (x) {
         var arr = byDay[x.d]; if (!arr) return '<td class="' + (x.w === 0 || x.w === 6 ? 'we' : '') + '"></td>';
         return '<td class="' + (x.w === 0 || x.w === 6 ? 'we' : '') + '">' + arr.map(function (r) {
@@ -579,7 +676,8 @@
             r.status === '由他人評' ? '由 ' + (r.by || '別的主治') + ' 評' : r.status === '不列入' ? '不列入（' + (r.reason || '') + '）' : PS[k][2] + (has(r.patients) ? '；病人 ' + r.patients : '')) + (r.src === '補登' ? '（病人數為助理補登）' : r.src === '學員' ? '（病人數是 PGY 自己填的）' : '');
           var i = cells.length; cells.push(r);
           var click = k !== 'soon' && r.status !== '由他人評';
-          return '<' + (click ? 'button type="button" data-act="progcell" data-v="' + i + '"' : 'span') + ' class="pc ' + PS[k][0] + (r.src === '補登' && (k === 'done' || k === 'late') ? ' adj' : '') + '" data-tip="' + esc(tip + (click ? '　（點一下補病人數或標示不列入）' : '')) + '" aria-label="' + esc(tip) + '">' + esc(txt) + '</' + (click ? 'button' : 'span') + '>';
+          if (byAtt && r.outside) tip += '（班表外：線上班表上這一班不是他，不算應評與補助）';
+          return '<' + (click ? 'button type="button" data-act="progcell" data-v="' + i + '"' : 'span') + ' class="pc ' + PS[k][0] + (r.src === '補登' && (k === 'done' || k === 'late') ? ' adj' : '') + (byAtt && r.outside ? ' out' : '') + '" data-tip="' + esc(tip + (click ? '　（點一下補病人數或標示不列入）' : '')) + '" aria-label="' + esc(tip) + '">' + esc(txt) + (byAtt && r.outside ? '<sup>外</sup>' : '') + '</' + (click ? 'button' : 'span') + '>';
         }).join('') + '</td>';
       }).join('') + '</tr>';
     });
@@ -750,7 +848,9 @@
     var h = '<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(monthsAll(), m, 'repmonth') + '</label><button type="button" class="btn" data-act="repxlsx"' + (rows.length ? '' : ' disabled') + '>下載 Excel（彙總＋逐筆明細）</button></div>';
     h += '<p class="small">' + (R.lateCounts ? '補助份數＝完成的 PGY 評量（含超過評量期限（' + esc(R.deadline) + '）才送出的「逾時完成」，表中以<b class="p-late-t">橘色</b>另列）' :
       '補助份數＝評量期限（' + esc(R.deadline) + '）內送出的 PGY 評量（「設定」的「補助：逾期也算」目前是「否」）') + (R.perUnit !== null ? '；每份 ' + R.perUnit + ' 元' : '；每份金額沒有設定（「設定」可填）') +
-      '。「互動太少」不算完成；PGY 沒跟到、同一班已由別的主治評過、或請假換班（月底清單標示「不列入」），不列入應評。</p>';
+      '。「互動太少」不算完成；PGY 沒跟到、同一班已由別的主治評過、或請假換班（月底清單標示「不列入」），不列入應評。</p>' +
+      '<p class="small">應評與補助以<b>線上班表（含調班）</b>的配對為準' + (R.swaps ? '（這個月有 ' + R.swaps + ' 筆調班）' : '') + '。' + (R.outCounts ? '班表外的評量也算補助（「設定 → 補助：班表外也算」＝是）。' :
+      '主治評了、但班表上不是同一班的評量（班表外）<b>不算補助</b>，列在最下面確認；如果是調班，到「調班」登記，這裡就會自動算進去。') + '</p>';
     if (!rows.length) { view(h + '<p class="empty">這個月沒有帶 PGY 的班。</p>'); return; }
     var cols = [['name', '主治'], ['shifts', '帶 PGY 班數'], ['expected', '應評'], ['completed', '完成'], ['late', '其中逾時完成'], ['missing', '未評'], ['pending', '待評'], ['low', '互動太少'], ['absent', 'PGY 未到'], ['byOther', '由他人評'], ['excluded', '不列入'], ['outside', '班表外'], ['rate', '完成率'], ['units', '補助份數']]
       .concat(R.perUnit !== null ? [['amount', '金額（元）']] : []).concat([['patients', '病人數合計'], ['patShifts', '有病人數的班'], ['patAvg', '平均病人數'], ['pph', 'PPH']]);
@@ -768,7 +868,13 @@
     h += '<tr class="tot">' + cols.map(function (c) { if (c[0] === 'name') return '<td><b>合計</b></td>'; if (c[0] === 'rate') return '<td class="n">' + (tot.expected ? Math.round(tot.completed / tot.expected * 1000) / 10 + '%' : '—') + '</td>';
       if (c[0] === 'patAvg') return '<td class="n"><b>' + (tAvg === null ? '—' : tAvg) + '</b></td>'; if (c[0] === 'pph') return '<td class="n"><b>' + (tAvg === null ? '—' : Math.round(tAvg / R.hours * 100) / 100) + '</b></td>';
       return '<td class="n"><b>' + tot[c[0]] + '</b></td>'; }).join('') + '</tr>';
-    view(h + '</tbody></table></div>');
+    h += '</tbody></table></div>';
+    var outs = R.outside || [];
+    if (outs.length) h += '<h3>不在線上班表的配對（' + outs.length + ' 份完成的評量）</h3><p class="small muted">主治評了這位 PGY，但線上班表（含調班）上這一班不是他。' + (R.outCounts ? '目前也算補助。' : '目前<b>沒有算進補助</b>；確認是調班的，到「調班」登記後會自動算進去。') + '</p>' +
+      '<div class="scroll"><table class="ad-tb"><thead><tr><th>日期</th><th>班別</th><th>主治</th><th>PGY</th><th>狀態</th><th>線上班表</th><th class="n">算補助</th></tr></thead><tbody>' + outs.map(function (x) {
+        return '<tr><td>' + esc(ED.md(x.date)) + '（' + esc(x.wd) + '）</td><td><code>' + esc(x.code) + '</code></td><td>' + esc(x.att) + '</td><td>' + esc(x.pgy) + '</td><td>' + ED.status(x.status) + '</td><td class="small">' + esc(x.sched) + '</td><td class="n">' + (x.counts ? '是' : '否') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    view(h);
   }
   function reportXlsx() {
     var R = S.rep;
@@ -781,7 +887,9 @@
       return [d.att, d.date, d.wd, d.code, d.period, d.pgy, d.grade, ED.statusLabel(d.status), d.by, d.reason || '', d.outside ? '是' : '', d.counts ? '是' : '', d.patients === null ? '' : d.patients, d.src || '', d.pph === null ? '' : d.pph, d.ts];
     }));
     var note = [['說明'], ['月份：' + R.month], [R.lateCounts ? '補助份數＝完成的 PGY 評量（含超過評量期限（' + R.deadline + '）才送出的「逾時完成」）' : '補助份數＝評量期限（' + R.deadline + '）內送出的 PGY 評量（設定「補助：逾期也算」＝否）'], ['「互動太少」不算完成；「PGY 未到」「由他人評」「不列入」（請假、換班）不列入應評'], ['PPH＝病人數 ÷ 每班 ' + R.hours + ' 小時（設定「PPH：每班計算時數」）'], ['匯出時間：' + new Date().toLocaleString('zh-TW')]];
-    xlsxDownload('補助_' + R.month + '.xlsx', [{ name: '主治彙總', rows: sum }, { name: '逐筆明細', rows: det }, { name: '說明', rows: note }]);
+    var outR = [['日期', '星期', '班別', '主治', 'PGY', '狀態', '線上班表（含調班）', '算補助', '送出時間']].concat((R.outside || []).map(function (x) { return [x.date, x.wd, x.code, x.att, x.pgy, ED.statusLabel(x.status), x.sched, x.counts ? '是' : '否', x.ts]; }));
+    note.push([R.outCounts ? '班表外的評量也算補助（設定「補助：班表外也算」＝是）' : '應評與補助以線上班表（含調班）的配對為準；班表外的評量不算補助，列在「班表外」工作表確認（調班登記後會自動算進去）']);
+    xlsxDownload('補助_' + R.month + '.xlsx', [{ name: '主治彙總', rows: sum }, { name: '逐筆明細', rows: det }, { name: '班表外', rows: outR }, { name: '說明', rows: note }]);
   }
 
   /* ---------- PGY 分析（圖表＋判讀） ---------- */
@@ -898,6 +1006,27 @@
     if (t.tagName === 'A') e.preventDefault();
     if (act === 'tab') { S.tab = v; draw(); }
     else if (act === 'logout') logout();
+    else if (act === 'swadd') {
+      var last = S.swRows[S.swRows.length - 1] || swBlank();
+      S.swRows.push(last.from && last.to ? { from: last.to, slot: '', to: last.from } : swBlank()); S.swCheck = null; vSwap();   // 互調：帶入反方向
+    }
+    else if (act === 'swdel') { S.swRows.splice(+t.getAttribute('data-i'), 1); if (!S.swRows.length) S.swRows = [swBlank()]; S.swCheck = null; vSwap(); }
+    else if (act === 'swcheck' || act === 'swsave') {
+      var items = swItems();
+      if (!items.length) { ED.toast('請先填一筆調班'); return; }
+      t.disabled = true;
+      if (act === 'swcheck') adm('swapCheck', { month: S.sw.month, items: items }).then(function (d) { S.swCheck = d; vSwap(); var el = document.getElementById('swres'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }, function (er) { t.disabled = false; ED.toast(er.message); });
+      else adm('swapSave', { month: S.sw.month, items: items, note: S.swNote }).then(function (d) {
+        S.sw = d.data; S.swRows = [swBlank()]; S.swNote = ''; S.swCheck = null; S.lk = null; S.rep = null; S.prog = null; setBoot(d.boot); vSwap(); ED.toast('已登記 ' + d.saved + ' 筆調班，配對已更新');
+      }, function (er) { t.disabled = false; ED.toast(er.message); });
+    }
+    else if (act === 'swcancel' || act === 'swrestore') {
+      var go = function () {
+        adm('swapCancel', { id: +v, restore: act === 'swrestore' }).then(function (d) { S.sw = d.data; S.swCheck = null; S.lk = null; S.rep = null; S.prog = null; setBoot(d.boot); vSwap(); ED.toast(act === 'swrestore' ? '已恢復這筆調班' : '已取消這筆調班'); },
+          function (er) { ED.toast(er.message); });
+      };
+      if (act === 'swrestore') go(); else confirmBox('取消這筆調班', '取消後回到原本的班表，配對會重算（之後可以再恢復）。', '取消調班', true).then(function (yes) { if (yes) go(); });
+    }
     else if (act === 'pk') { S.pk = v; vPeople(); }
     else if (act === 'backup') {
       t.disabled = true; ED.toast('備份中…');
@@ -1054,6 +1183,12 @@
     else if (act === 'emonth') { S.evalMonth = t.value; vEvals(); }
     else if (act === 'ay') { S.ay = t.value; vEvals(); }
     else if (act === 'repmonth') { S.repMonth = t.value; vReport(); }
+    else if (act === 'swmonth') { S.swMonth = t.value; S.sw = null; S.swRows = [swBlank()]; S.swCheck = null; vSwap(); }
+    else if (act === 'swfrom' || act === 'swslot' || act === 'swto') {
+      var sr = S.swRows[+t.getAttribute('data-i')]; if (!sr) return;
+      if (act === 'swfrom') { sr.from = t.value; sr.slot = ''; if (sr.to === sr.from) sr.to = ''; } else if (act === 'swslot') sr.slot = t.value; else sr.to = t.value;
+      S.swCheck = null; vSwap();
+    }
     else if (act === 'prmonth') { S.prMonth = t.value; S.prSel = ''; vPgy(); }
     else if (act === 'lkmonth') { S.lkMonth = t.value; S.lk = null; vLookup(); }
     else if (act === 'felmonth') { S.felMonth = t.value; S.fel = null; vPeople(); }
@@ -1075,6 +1210,7 @@
     }
   });
   root.addEventListener('input', function (e) {
+    if (e.target.getAttribute('data-act') === 'swnote') { S.swNote = e.target.value; return; }
     if (e.target.getAttribute('data-act') === 'q') {
       S.q = e.target.value.trim(); clearTimeout(S.qh);
       S.qh = setTimeout(function () { vPeople(); var el = root.querySelector('[data-act=q]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250);

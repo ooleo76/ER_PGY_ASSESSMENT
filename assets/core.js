@@ -344,6 +344,62 @@ var EDCore = (function () {
   // 不帶學生的班別：D*/E*/N*、!D1/!D2/!D3/!E/!N、D#/E#/◇E。班表一開始就排學生沒關係，但調整時不要建議把學生挪進來
   var NO_STUDENT = /^(?:[DEN]\*|!D\d|!E|!N|[DE]#|◇E)$/;
   function isNoStudent(code) { return NO_STUDENT.test(normCode(code)); }
+  // 配對：學員的每一班找同一天、同代號的主治（非臨床、院外、教學班不配）
+  function pairUp(attendings, trainees, year, month, dim, includeTeaching) {
+    var slot = {}, dupSlots = [];
+    attendings.forEach(function (a) {
+      a.shifts.forEach(function (s) {
+        if (s.d > dim || isNonClinical(s.code) || isOffsite(s.code)) return;
+        var key = s.d + '|' + s.code;
+        (slot[key] = slot[key] || []).push(a.name);
+      });
+    });
+    Object.keys(slot).forEach(function (k) {
+      if (slot[k].length > 1 && !isTeaching(k.split('|')[1])) dupSlots.push({ key: k, names: slot[k] });
+    });
+    var pairs = [], unmatched = [];
+    trainees.forEach(function (t) {
+      t.shifts.forEach(function (s) {
+        if (s.d > dim || isNonClinical(s.code) || isOffsite(s.code)) return;
+        if (isTeaching(s.code) && !includeTeaching) return;
+        var atts = slot[s.d + '|' + s.code] || [];
+        var base = {
+          date: isoDate(year, month, s.d), d: s.d, wd: year ? weekdayOf(year, month, s.d) : '',
+          code: s.code, period: periodOf(s.code), kind: kindOf(s.code),
+          tr: t.name, type: t.type, tag: t.tag
+        };
+        if (!atts.length) { unmatched.push(base); return; }
+        atts.forEach(function (a) {
+          var p = {}; for (var k in base) p[k] = base[k];
+          p.att = a; pairs.push(p);
+        });
+      });
+    });
+    pairs.sort(function (a, b) { return a.d - b.d || a.code.localeCompare(b.code) || a.att.localeCompare(b.att); });
+    unmatched.sort(function (a, b) { return a.d - b.d; });
+    return { pairs: pairs, unmatched: unmatched, dupSlots: dupSlots };
+  }
+  // 調班（不動班表檔案）：某位主治某一天的某一班換給另一位主治，換完重新配對。
+  // swaps：[{ d: 日, code, from: 原主治, to: 新主治 }]，依序套用；每一筆的結果放在 M.swapResult
+  function applySwaps(M, swaps) {
+    var by = {}, res = [];
+    M.attendings.forEach(function (a) { by[a.name] = a; });
+    (swaps || []).forEach(function (w) {
+      var d = +w.d, code = normCode(w.code), A = by[w.from], B = by[w.to];
+      if (!w.to || w.to === w.from) { res.push({ ok: false, why: '新主治要選另一位' }); return; }
+      var s = A ? A.shifts.filter(function (x) { return x.d === d && x.code === code; })[0] : null;
+      if (!s) { res.push({ ok: false, why: A ? w.from + ' 這天沒有 ' + code + ' 班' : '這個月的班表上沒有 ' + w.from }); return; }
+      if (!B) { B = by[w.to] = { name: w.to, base: w.to, pid: w.toPid || '', type: '主治', tag: '', source: 'swap', autoType: '主治', shifts: [] }; M.attendings.push(B); }
+      A.shifts.splice(A.shifts.indexOf(s), 1);
+      (A.given = A.given || []).push({ d: d, code: code, to: w.to });
+      var dup = B.shifts.some(function (x) { return x.d === d && x.code === code; });
+      if (!dup) { B.shifts.push({ d: d, code: code, from: w.from }); B.shifts.sort(function (a, b) { return a.d - b.d; }); }
+      res.push({ ok: true, dup: dup });
+    });
+    var P = pairUp(M.attendings, M.trainees, M.year, M.month, M.daysInMonth, M.includeTeaching);
+    M.pairs = P.pairs; M.unmatched = P.unmatched; M.duplicateSlots = P.dupSlots; M.swapResult = res;
+    return M;
+  }
   function buildModel(opts) {
     var vs = opts.vs, rs = opts.r, ugys = (opts.ugy || []).filter(Boolean);
     var ov = opts.roleOverrides || {};
@@ -435,39 +491,7 @@ var EDCore = (function () {
     var attendings = list.filter(function (p) { return p.role === 'attending'; });
     var trainees = list.filter(function (p) { return p.role === 'trainee'; });
 
-    // 主治班位索引：day|code -> [主治]
-    var slot = {}, dupSlots = [];
-    attendings.forEach(function (a) {
-      a.shifts.forEach(function (s) {
-        if (s.d > dim || isNonClinical(s.code) || isOffsite(s.code)) return;
-        var key = s.d + '|' + s.code;
-        (slot[key] = slot[key] || []).push(a.name);
-      });
-    });
-    Object.keys(slot).forEach(function (k) {
-      if (slot[k].length > 1 && !isTeaching(k.split('|')[1])) dupSlots.push({ key: k, names: slot[k] });
-    });
-
-    var pairs = [], unmatched = [];
-    trainees.forEach(function (t) {
-      t.shifts.forEach(function (s) {
-        if (s.d > dim || isNonClinical(s.code) || isOffsite(s.code)) return;
-        if (isTeaching(s.code) && !includeTeaching) return;
-        var atts = slot[s.d + '|' + s.code] || [];
-        var base = {
-          date: isoDate(year, month, s.d), d: s.d, wd: year ? weekdayOf(year, month, s.d) : '',
-          code: s.code, period: periodOf(s.code), kind: kindOf(s.code),
-          tr: t.name, type: t.type, tag: t.tag
-        };
-        if (!atts.length) { unmatched.push(base); return; }
-        atts.forEach(function (a) {
-          var p = {}; for (var k in base) p[k] = base[k];
-          p.att = a; pairs.push(p);
-        });
-      });
-    });
-    pairs.sort(function (a, b) { return a.d - b.d || a.code.localeCompare(b.code) || a.att.localeCompare(b.att); });
-    unmatched.sort(function (a, b) { return a.d - b.d; });
+    var PU = pairUp(attendings, trainees, year, month, dim, includeTeaching), pairs = PU.pairs, unmatched = PU.unmatched, dupSlots = PU.dupSlots;
 
     var hours = {};
     [vs, rs].concat(ugys).forEach(function (x) { if (x && x.hours) for (var c in x.hours) hours[c] = x.hours[c]; });
@@ -489,7 +513,7 @@ var EDCore = (function () {
     normCode: normCode, normName: normName, periodOf: periodOf, kindOf: kindOf,
     isNonClinical: isNonClinical, isTeaching: isTeaching, isOffsite: isOffsite, isNoStudent: isNoStudent,
     parseMatrix: parseMatrix, parseTransposed: parseTransposed, parseLong: parseLong, parseAny: parseAny,
-    buildModel: buildModel, traineeType: traineeType, GROUPS: GROUPS, WEEKDAY: WEEKDAY,
+    buildModel: buildModel, applySwaps: applySwaps, traineeType: traineeType, GROUPS: GROUPS, WEEKDAY: WEEKDAY,
     aliasCode: aliasCode, bankGroup: bankGroup, pickItems: pickItems, hash32: hash32, parseRoster: parseRoster, toYMD: toYMD,
     isoDate: isoDate, weekdayOf: weekdayOf, daysInMonth: daysInMonth,
     NON_CLINICAL: NON_CLINICAL, TEACHING: TEACHING

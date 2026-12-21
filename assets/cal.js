@@ -86,7 +86,7 @@ var Cal = (function () {
         bl2.forEach(function (b) {
           var tw = x.measureText(b.code).width + 14;
           if (cx + tw > px + cw - 6) { cx = px + 8; cy += 34; }
-          rr(cx, cy, tw, 32, 6); x.fillStyle = '#FFFFFF'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = b.dim ? '#B5C3BF' : '#9FB3AE'; if (b.dim) x.setLineDash([4, 3]); x.stroke(); x.setLineDash([]);
+          rr(cx, cy, tw, 32, 6); x.fillStyle = '#FFFFFF'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = b.dim ? '#B5C3BF' : '#9FB3AE'; x.stroke();
           x.fillStyle = b.dim ? COL.muted : COL.ink; x.fillText(b.code, cx + 7, cy + 24);
           cx += tw + 4;
         });

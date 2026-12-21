@@ -124,7 +124,7 @@
   /* ---------- 畫面 ---------- */
   // 每題、每項 procedure 下面的「建議」（選填，PGY 看得到）：平常收起來，按一下才展開
   function noteBox(act, key, val, open, label) {
-    if (!open && !val) return '<button type="button" class="ev-link ev-addnote" data-act="' + act + 'open" data-k="' + esc(key) + '">＋ 建議（選填）</button>';
+    if (!open && !val) return '<button type="button" class="ev-link ev-addnote' + (act === 'pnote' ? ' ev-addnote-p' : '') + '" data-act="' + act + 'open" data-k="' + esc(key) + '">＋ ' + (act === 'pnote' ? '這項 procedure 的建議' : '建議') + '（選填）</button>';
     return '<div class="ev-note-in"><label class="small"><b>建議</b><span class="ev-opt">選填・PGY 看得到</span></label><textarea data-act="' + act + '" data-k="' + esc(key) + '" rows="2" maxlength="300" placeholder="' + esc(label) + '">' + esc(val || '') + '</textarea></div>';
   }
   function itemHtml(it, swappable) {
