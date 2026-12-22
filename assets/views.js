@@ -58,6 +58,7 @@ var Views = (function () {
   function nowStamp() { var d = new Date(Date.now() + 8 * 3600e3).toISOString(); return d.slice(0, 10).replace(/-/g, '/') + ' ' + d.slice(11, 16); }
 
   /* ---------- 班表：列表／月曆＋存成圖片 ---------- */
+  function unpubNote(D) { return D.unpub ? '<p class="small warn unpubnote">這個月的班表還沒公布（可能還會調整），先顯示到今天為止的班。</p>' : ''; }
   function schedHead(title, note) {
     var mode = pref('sched') === 'cal' ? 'cal' : 'list';
     return '<div class="sch-h"><h3>' + title + '</h3><div class="chips seg" role="group" aria-label="班表顯示方式">' +
@@ -156,6 +157,7 @@ var Views = (function () {
     var withT = own.filter(function (s) { return s.pgy.length || s.others.length; }).length, clin = own.filter(function (s) { return s.clinical && !s.offsite; }).length;
     var nOff = own.filter(function (s) { return s.offsite; }).length, cal = pref('sched') === 'cal';
     h += schedHead('我的班表（' + esc(ED.monthLabel(D.month)) + '）', clin + ' 個臨床班' + (nOff ? '（另有院外 ' + nOff + ' 班）' : '') + '，其中 ' + withT + ' 班有帶學員。' + (cal ? '月曆只列班表上自己的班與一起上班的人；評量狀態請切到「列表」。' : '點 PGY 的名字可以評量或修改。'));
+    h += unpubNote(D);
     if (!own.length) h += '<p class="empty">這個月的班表上沒有你的班。</p>';
     else if (cal) h += Cal.grid(D.month, attCells(D), { today: D.today, legend: attLegend(D), big: true });
     else h += '<div class="sched">' + own.map(function (s) { return schedRow(D, s); }).join('') + '</div>';
@@ -264,7 +266,7 @@ var Views = (function () {
       var top = Object.keys(atts).sort(function (x, y) { return atts[y] - atts[x]; });
       h += '<div class="sum"><div class="hl"><b>' + D.shifts.length + '</b><span>個臨床班</span></div><div><b>' + top.length + '</b><span>位主治</span></div></div>';
       if (top.length) h += '<p class="small muted">最常同班：' + top.slice(0, 3).map(function (n) { return esc(n) + '（' + atts[n] + ' 班）'; }).join('、') + '</p>';
-      return h + '<h3>我的班與主治</h3>' + (D.shifts.length ? '<div class="sched">' + D.shifts.map(function (s) { return shiftLine(D, s); }).join('') + '</div>' : '<p class="empty">這個月沒有班。</p>');
+      return h + '<h3>我的班與主治</h3>' + unpubNote(D) + (D.shifts.length ? '<div class="sched">' + D.shifts.map(function (s) { return shiftLine(D, s); }).join('') + '</div>' : '<p class="empty">這個月沒有班。</p>');
     }
     var tab = pref('meTab') === 'hist' ? 'hist' : 'sched';
     h += '<div class="chips seg metabs" role="tablist"><button type="button" class="chip" role="tab" data-act="metab" data-v="sched" aria-selected="' + (tab === 'sched') + '" aria-pressed="' + (tab === 'sched') + '">班表與 QR code</button>' +
@@ -280,6 +282,7 @@ var Views = (function () {
     h += '<div class="sum"><div class="hl"><b>' + D.evals.length + '</b><span>份回饋</span></div><div><b>' + past.length + '</b><span>已上的班</span></div><div><b>' + none + '</b><span>班沒有評量</span></div>' +
       (D.lowInteraction.length ? '<div><b>' + D.lowInteraction.length + '</b><span>互動太少</span></div>' : '') + '</div>';
     h += schedHead('我的班與主治（' + esc(ED.monthLabel(D.month)) + '）', '');
+    h += unpubNote(D);
     if (!D.shifts.length && !(D.other || []).some(function (o) { return o.offsite; })) h += '<p class="empty">這個月沒有班。</p>';
     else if (pref('sched') === 'cal') h += Cal.grid(D.month, pgyCells(D), { today: D.today, legend: PGY_LEGEND });
     else h += '<div class="sched">' + mergeOff(D, D.shifts.map(function (s) { return [s.date, shiftLine(D, s)]; })) + '</div>';

@@ -577,3 +577,11 @@ details.hmonth>summary{cursor:pointer;font-weight:700;padding:6px 0}
 @media(max-width:700px){.swrow{grid-template-columns:28px minmax(0,1fr)}.swrow .fld,.swrow>.btn{grid-column:2}.swn{grid-row:1}}
 .swcard>.row,.swcard>.fld{margin-top:12px}
 .pc.out{opacity:.7}.pc sup{font-size:9px;margin-left:1px;font-weight:700}
+
+/* v3.10：班表公布 */
+.pill.pubp{background:#E3F1EC;color:#0E5A50}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .pill.pubp{background:#1D3A33;color:#9ED9CC}}
+:root[data-theme=dark] .pill.pubp{background:#1D3A33;color:#9ED9CC}
+.pubpick{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--wash)}.pubpick p{margin:4px 0 0}
+tr.unpubrow td.nm{box-shadow:inset 3px 0 0 var(--amber)}
+.unpubnote{margin:6px 0 10px}

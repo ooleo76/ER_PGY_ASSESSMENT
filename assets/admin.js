@@ -88,7 +88,7 @@
   function vwarn() {
     var bv = S.B && S.B.version;
     if (!bv || ED.sameApi(bv)) return '';
-    var older = bv < ED.VERSION;
+    var older = ED.verLt(bv, ED.VERSION);
     return '<div class="card warnbox vwarn"><b>網頁 ' + esc(ED.VERSION) + '、後台 ' + esc(bv) + '：版本不一樣。</b> ' + (older ?
       '後台還是舊版，部分功能會出現「不認得的管理動作」。請到 Apps Script：「部署 → 管理部署作業」→ 鉛筆 →「版本」選「新版本」→「部署」；並確認 GitHub 的 assets/config.js 填的是這個部署的網址。' :
       'GitHub 上的網頁檔案還沒全部更新，請重新上傳後重新整理。') + '</div>';
@@ -97,6 +97,13 @@
   function pane() { ({ home: vHome, sched: vSched, swap: vSwap, lookup: vLookup, people: vPeople, qr: vQr, bank: vBank, evals: vEvals, prog: vProg, report: vReport, pgy: vPgy, attn: vAttn, set: vSet })[S.tab](); }
   function monthOpts(list, cur, act) {
     return '<select data-act="' + act + '" aria-label="月份">' + list.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + ED.monthLabel(m) + '</option>'; }).join('') + '</select>';
+  }
+  // v3.10：班表公布。上傳時的預設：已經有主治／住院醫師班表的月份照目前狀態；新的月份＝這個月以前公布、之後的先不公布
+  function unpub(m) { return (S.B.unpub || []).indexOf(m) >= 0; }
+  function pubDefault(m) { var ex = S.B.months.filter(function (x) { return x.month === m; })[0]; return ex && (ex.kinds.VS || ex.kinds.R) ? !unpub(m) : m <= now(); }
+  function pubLateHtml() {
+    var late = (S.B.unpub || []).filter(function (m) { return m === now() && S.B.months.some(function (x) { return x.month === m; }); });   // 過去的月份沒公布也全部看得到，不用提醒
+    return late.length ? '<div class="card warnbox publate"><b>' + late.map(ED.monthLabel).join('、') + '的班表還沒公布</b>：這個月已經開始，主治、PGY 只看得到今天以前的班。確定不再改了，到「班表 → 已存的班表」按「公布」。</div>' : '';
   }
   function monthsAll() { var a = S.B.months.map(function (m) { return m.month; }); if (a.indexOf(now()) < 0) a.unshift(now()); return a.sort().reverse(); }
   function attendings() { return S.B.people.filter(function (p) { return p.kind === 'att' && p.title === '主治' && p.active; }).map(function (p) { return p.name; }).sort(function (a, b) { return a.localeCompare(b, 'zh-Hant'); }); }
@@ -108,6 +115,7 @@
     B.people.forEach(function (p) { if (p.active) cnt[p.title] = (cnt[p.title] || 0) + 1; });
     var h = '';
     if (B.migrated && B.migrated.length) h += '<div class="card warnbox"><b>已升級到 ' + esc(B.version) + '：</b>' + B.migrated.map(esc).join('；') + '。</div>';
+    h += pubLateHtml();
     h += '<div class="sum"><div class="hl"><b>' + (st ? st.done : 0) + '<small style="font-size:15px">/' + (st ? st.evals : 0) + '</small></b><span>' + ED.monthLabel(st ? st.month : now()) + '評量（已評／全部' + (st && st.late ? '，其中 ' + st.late + ' 份逾時完成' : '') + '）</span></div>' +
       '<div' + (st && st.flags ? ' class="bad"' : '') + '><b>' + (st ? st.flags : 0) + '</b><span>需要關注（未處理）</span></div><div><b>' + (cnt['PGY'] || 0) + '</b><span>PGY</span></div><div><b>' + (cnt['主治'] || 0) + '</b><span>主治</span></div><div><b>' + B.months.length + '</b><span>個月的班表</span></div></div>';
     var noExt = B.people.filter(function (p) { return (p.title === '主治' || p.title === 'PGY') && p.active && !p.canLogin; });
@@ -140,7 +148,7 @@
     return h;
   }
   function vSched() {
-    var B = S.B, u = S.upload, h = '<section class="card"><h3 style="margin-top:0">上傳總班表</h3><p class="small muted">主治＋住院醫師班表（同一個 xlsx，兩張工作表）。同一個月再上傳會取代舊的；原檔另存一份到雲端硬碟。UGY 班表平常從 Google 試算表自動同步，必要時也可以在這裡上傳 xlsx。</p>';
+    var B = S.B, u = S.upload, h = pubLateHtml() + '<section class="card"><h3 style="margin-top:0">上傳總班表</h3><p class="small muted">主治＋住院醫師班表（同一個 xlsx，兩張工作表）。同一個月再上傳會取代舊的；原檔另存一份到雲端硬碟。UGY 班表平常從 Google 試算表自動同步，必要時也可以在這裡上傳 xlsx。</p>';
     h += '<div class="row"><label class="fld"><span>檔案</span><input type="file" data-act="file" accept=".xlsx,.xls,.xlsm"></label><label class="fld"><span>類型</span><select data-act="kind"><option value="auto">自動判斷</option><option value="UGY"' + (S.upKind === 'UGY' ? ' selected' : '') + '>UGY／牙科 intern 班表</option></select></label></div>';
     if (u && u.error) h += '<p class="warn">' + esc(u.error) + '</p>';
     else if (u && u.ugyOnly) {
@@ -157,11 +165,14 @@
       var opts = []; for (var k = -2; k <= 2; k++) { var d = new Date(+u.month.slice(0, 4), +u.month.slice(5, 7) - 1 + k, 1); opts.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)); }
       var ex = B.months.filter(function (m) { return m.month === u.month; })[0], rep = ex ? u.items.filter(function (it) { return ex.kinds[it.kind]; }).map(function (it) { return KINDS[it.kind]; }) : [];
       var nPgy = 0; u.items.forEach(function (it) { if (it.kind === 'R') it.parsed.people.forEach(function (p) { if (/PGY/i.test(p.tag)) nPgy++; }); });
+      if (!u.pubTouched) u.pub = pubDefault(u.month);
       h += '<div style="margin-top:12px"><b>' + esc(u.fileName) + '</b><ul class="small" style="padding-left:20px">' + u.items.map(function (it) {
         return '<li>' + KINDS[it.kind] + '：' + it.parsed.people.length + ' 人、' + it.parsed.people.reduce(function (s, p) { return s + p.shifts.length; }, 0) + ' 個班' + (it.kind === 'R' ? '（其中 PGY ' + nPgy + ' 位）' : '') + (it.parsed.title ? '（' + esc(it.parsed.title) + '）' : '') + '</li>';
       }).join('') + (u.roster.length ? '<li>名單：' + u.roster.length + ' 人</li>' : '') + '</ul>' +
         (u.items.some(function (it) { return it.kind === 'R'; }) && !nPgy ? '<p class="small warn">住院醫師班表裡沒有讀到 PGY，請確認 PGY 欄位上方有標「PGY1／PGY2」。</p>' : '') +
         '<div class="row"><label class="fld"><span>月份</span>' + monthOpts(opts, u.month, 'umonth') + '</label><button type="button" class="btn" data-act="upload"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '上傳中…' : '上傳') + '</button></div>' +
+        '<div class="pubpick"><label class="chk"><input type="checkbox" data-act="upub"' + (u.pub ? ' checked' : '') + '> <b>公布給所有人查詢</b></label><p class="small muted">' + (u.pub ? '主治、PGY 登入後看得到這個月整個月的班表。' :
+          '先不公布（可能還會改）：主治、PGY 只看得到今天以前的班，評量、病人數照常；管理頁看得到全部。確定後在下面「已存的班表」按「公布」。') + '</p></div>' +
         (rep.length ? '<p class="small warn">' + ED.monthLabel(u.month) + '已經有' + esc(rep.join('、')) + '班表，上傳會取代。</p>' : '') + '</div>';
     }
     h += '</section>';
@@ -169,6 +180,7 @@
       '<p class="small warn">還沒設定試算表網址' + (full() ? '，請到「設定」填寫「UGY試算表」。' : '，請計畫主持人設定。') + '</p><p class="small muted">沒有試算表也可以：在上面選 UGY 班表的 xlsx 上傳。</p>') + '</section>';
     h += '<section class="card"><h3 style="margin-top:0">排班分配檢視（網頁版）</h3><p class="small muted">排班時用：每位主治帶到各類學員的天數、需要調整的班（無主治、帶 3 位以上、帶 2 位而同時段有主治沒帶）與分布建議。選的班表只在瀏覽器裡讀取，不上傳也不儲存，關掉後要重新選檔。</p><a class="btn ghost" href="../alloc/" target="_blank" rel="noopener">開啟排班分配檢視</a></section>';
     h += '<h3>已存的班表</h3>';
+    if (B.months.length) h += '<p class="small muted">「未公布」的月份：主治、PGY 只看得到今天以前的班（可能還會改）；「公布」以後就看得到整個月。管理者、助理、總醫師在管理頁一直看得到全部。</p>';
     if (!B.months.length) h += '<p class="empty">還沒有班表。</p>';
     else {
       h += '<div class="scroll"><table><thead><tr><th>月份</th><th>主治</th><th>住院醫師</th><th>UGY／牙科</th><th></th></tr></thead><tbody>';
@@ -176,7 +188,10 @@
         var man = (B.ugy.manual || {})[m.month];
         var cell = function (k) { var x = m.kinds[k]; return x ? '<span class="small">' + esc(x.file || k) + '<br><span class="muted">' + esc(x.at) + '・' + x.people + ' 人' + (x.url ? '・<a href="' + esc(x.url) + '" target="_blank" rel="noopener">原檔</a>' : '') + '</span>' +
           (k === 'UGY' && man ? '<br><span class="pill">手動上傳・不自動同步</span>' + (B.ugy.set ? ' <button type="button" class="btn ghost sm" data-act="ugyauto" data-v="' + m.month + '">改回自動同步</button>' : '') : '') + '</span>' : '<span class="muted">—</span>'; };
-        h += '<tr><td class="nm">' + ED.monthLabel(m.month) + '</td><td>' + cell('VS') + '</td><td>' + cell('R') + '</td><td>' + cell('UGY') + '</td><td style="white-space:nowrap"><button type="button" class="btn ghost" data-act="check" data-v="' + m.month + '">檢查</button> <button type="button" class="btn danger" data-act="delmonth" data-v="' + m.month + '">刪除</button></td></tr>';
+        var main = m.kinds.VS || m.kinds.R, hid = main && unpub(m.month);
+        h += '<tr' + (hid ? ' class="unpubrow"' : '') + '><td class="nm">' + ED.monthLabel(m.month) + (main ? '<br><span class="pill ' + (hid ? 'warnp' : 'pubp') + '">' + (hid ? '未公布' : '已公布') + '</span>' : '') + '</td><td>' + cell('VS') + '</td><td>' + cell('R') + '</td><td>' + cell('UGY') + '</td><td style="white-space:nowrap">' +
+          (main ? '<button type="button" class="btn ' + (hid ? '' : 'ghost') + ' sm" data-act="setpub" data-v="' + m.month + '" data-on="' + (hid ? 1 : 0) + '">' + (hid ? '公布' : '取消公布') + '</button> ' : '') +
+          '<button type="button" class="btn ghost" data-act="check" data-v="' + m.month + '">檢查</button> <button type="button" class="btn danger" data-act="delmonth" data-v="' + m.month + '">刪除</button></td></tr>';
       });
       h += '</tbody></table></div>';
     }
@@ -327,6 +342,7 @@
     if (ui.month !== S.lk.month) { ['attFrom', 'attTo', 'trFrom', 'trTo'].forEach(function (k) { delete ui[k]; }); ui.month = S.lk.month; }
     view('<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(S.lk.months.length ? S.lk.months : [S.lk.month], S.lk.month, 'lkmonth') + '</label>' +
       '<div class="chips"><button type="button" class="chip" data-act="lkview" data-v="att" aria-pressed="' + (S.lkView === 'att') + '">主治視角</button><button type="button" class="chip" data-act="lkview" data-v="tr" aria-pressed="' + (S.lkView === 'tr') + '">學員視角</button></div></div>' +
+      ((S.lk.unpub || []).indexOf(S.lk.month) >= 0 ? '<p class="small warn lkunpub">這個月的班表還沒公布：主治、PGY 只看得到今天以前的班，這裡（管理頁）看得到全部。</p>' : '') +
       '<p class="small muted">同一天、同一個班別代號＝一起上班。名字後面是職級：急診R、外訓R、PGY1／PGY2、牙科intern、UGY。' + ((S.lk.swaps || []).length ? '這個月有 ' + S.lk.swaps.length + ' 筆調班，已經套用（看「調班」分頁）。' : '') + '</p><div id="lk"></div>');
     var el = document.getElementById('lk');
     if (!S.lkM) { el.innerHTML = '<p class="empty">這個月還沒有班表。</p>'; return; }
@@ -1116,6 +1132,12 @@
       });
     } else if (act === 'check') {
       adm('check', { month: v }).then(function (d) { S.check = d; vSched(); var el = document.getElementById('checkres'); if (el && el.scrollIntoView) el.scrollIntoView(); }, function (er) { ED.toast(er.message); });
+    } else if (act === 'setpub') {
+      var pon = t.getAttribute('data-on') === '1';
+      (pon ? confirmBox('公布' + ED.monthLabel(v) + '班表', '主治、PGY 登入後就看得到這個月整個月的班表（之後還是可以取消公布或重新上傳）。', '公布') : Promise.resolve(true)).then(function (yes) {
+        if (!yes) return;
+        adm('setPub', { month: v, on: pon }).then(function (d) { setBoot(d.boot); S.lk = null; pane(); ED.toast(ED.monthLabel(v) + (pon ? '的班表已公布：主治、PGY 看得到整個月' : '的班表改成先不公布：主治、PGY 只看得到今天以前的班')); }, function (er) { ED.toast(er.message); });
+      });
     } else if (act === 'delmonth') {
       confirmBox('刪除' + ED.monthLabel(v) + '班表', '只刪除班表與配對，已經送出的評量紀錄會保留。', '刪除', true).then(function (yes) {
         if (!yes) return;
@@ -1178,6 +1200,7 @@
       readFile(file, kind).then(function (u) { S.upload = u; vSched(); }, function (er) { S.upload = { error: er.message }; vSched(); });
     } else if (act === 'kind') { S.upKind = t.value; }
     else if (act === 'umonth') { S.upload.month = t.value; vSched(); }
+    else if (act === 'upub') { S.upload.pub = t.checked; S.upload.pubTouched = true; vSched(); }
     else if (t.hasAttribute && t.hasAttribute('data-ugym')) { var ux = S.upload && S.upload.ugy && S.upload.ugy[+t.getAttribute('data-ugym')]; if (ux) ux.on = t.checked; }
     else if (act === 'cmonth') { S.cardMonth = t.value; S.cards = null; vQr(); }
     else if (act === 'emonth') { S.evalMonth = t.value; vEvals(); }
@@ -1219,9 +1242,9 @@
   function doUpload() {
     var u = S.upload; if (!u || S.busy) return;
     S.busy = true; vSched();
-    adm('upload', { month: u.month, fileName: u.fileName, b64: u.b64, items: u.items, roster: u.roster }).then(function (d) {
+    adm('upload', { month: u.month, fileName: u.fileName, b64: u.b64, items: u.items, roster: u.roster, publish: !!u.pub }).then(function (d) {
       S.busy = false; S.upload = null; S.lk = null; setBoot(d.boot); vSched();
-      ED.toast('已上傳 ' + ED.monthLabel(d.result.month) + '：主治 ' + d.result.attendings + '、學員 ' + d.result.trainees + '（PGY ' + d.result.pgy + '）、配對 ' + d.result.pairs + ' 列');
+      ED.toast('已上傳 ' + ED.monthLabel(d.result.month) + '：主治 ' + d.result.attendings + '、學員 ' + d.result.trainees + '（PGY ' + d.result.pgy + '）、配對 ' + d.result.pairs + ' 列' + (d.result.published === false ? '；先不公布' : ''));
       warnBox(d.result.warnings);
     }, function (er) { S.busy = false; vSched(); ED.toast(er.message); });
   }

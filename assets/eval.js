@@ -281,6 +281,7 @@
   function monthPanel() {
     var M = ctx.month, el = document.createElement('div'); el.className = 'sheet'; el.setAttribute('role', 'dialog');
     el.innerHTML = '<div class="sheet-in"><div class="sheet-h"><b>' + esc(ctx.pgy.name) + '・' + esc(ED.monthLabel(M.month)) + '的班與主治</b><button type="button" class="btn ghost" data-close>關閉</button></div>' +
+      (M.unpub ? '<p class="small warn unpubnote">這個月的班表還沒公布，先列到今天為止。</p>' : '') +
       (M.shifts.length ? '<div class="sched">' + M.shifts.map(function (s) {
         return '<div class="sd' + (s.date === ctx.today ? ' today' : '') + '"><div class="sd-d">' + Views.dateCode(s.date, s.wd, s.code, '<span class="muted small">' + esc(s.period) + '</span>') + '</div>' +
           '<div class="sd-p">' + (s.atts.length ? s.atts.map(function (a) { return '<span class="pn">' + esc(a) + '</span>'; }).join('') : '<span class="warn">班表上找不到同代號主治</span>') + '</div></div>';
