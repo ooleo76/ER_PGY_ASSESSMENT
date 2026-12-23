@@ -85,7 +85,8 @@
     var isAtt = D.kind === 'att';
     var right = '<div class="tr"><button type="button" class="hb" data-act="pw">改密碼</button><button type="button" class="hb" data-act="logout">登出</button></div>';
     var title = esc(D.me.name) + (isAtt ? ' 醫師' : ' ' + ED.badge(D.me.grade || D.me.title));
-    var h = ED.header(title, { right: right, sub: ED.monthChips(D.months, D.month) + (cached ? '<span class="upd">更新中…</span>' : '') }) + '<main class="wrap' + (isAtt ? ' wide' : '') + '">';
+    var guide = isAtt ? ED.guideLink('att') : D.me.title === 'PGY' ? ED.guideLink('pgy') : '';   // 左上角「使用說明」：主治看主治版、PGY 看 PGY 版
+    var h = ED.header(title, { left: guide, right: right, sub: ED.monthChips(D.months, D.month) + (cached ? '<span class="upd">更新中…</span>' : '') }) + '<main class="wrap' + (isAtt ? ' wide' : '') + '">';
     if (showPw || D.me.pwDefault && !ED.store('pwLater', undefined, true)) h += pwCard();
     h += isAtt ? Views.att(D, { selfLink: true, canFill: true }) : Views.me(D);
     h += '<p class="foot">網頁 ' + ED.VERSION + (ED.server.v ? '・後台 ' + esc(ED.server.v) : '') + '</p></main>';

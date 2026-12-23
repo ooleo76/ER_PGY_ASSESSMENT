@@ -465,7 +465,15 @@
     S.B.people.forEach(function (p) { (p.planned || []).forEach(function (x) { if (list.indexOf(x) < 0) list.push(x); }); });   // 手動新增的預定月份也能先印
     list.sort().reverse();
     var h = '<div class="row no-print" style="margin-bottom:8px"><label class="fld"><span>月份</span>' + monthOpts(list, m, 'cmonth') + '</label><button type="button" class="btn" data-act="cards">產生這個月所有 PGY 的 QR 卡片</button>' +
-      (S.cards ? '<button type="button" class="btn ghost" data-act="print">列印</button>' : '') + '</div><p class="small muted no-print">每位 PGY 一張，掃描後直接打開他的評量表（不用通行密碼；送出時要主治密碼）。PGY 的個人頁也有同一個 QR code。重設 QR code（人員頁）後舊卡片就失效。</p>';
+      '<button type="button" class="btn ghost" data-act="urlqr">網址 QR code（登入頁、使用說明）</button>' +
+      (S.cards || S.urlQr ? '<button type="button" class="btn ghost" data-act="print">列印</button>' : '') + '</div>' +
+      (S.urlQr ? '' : '<p class="small muted no-print">每位 PGY 一張，掃描後直接打開他的評量表（不用通行密碼；送出時要主治密碼）。PGY 的個人頁也有同一個 QR code。重設 QR code（人員頁）後舊卡片就失效。</p>');
+    if (S.urlQr) {   // v3.10.1：網站網址的 QR：貼在 station 電腦、新人訓練發給 PGY
+      var b = S.B.base || ED.base(), U = [['急診教學回饋系統', '主治、PGY 用手機相機掃描登入', b], ['PGY 使用說明', 'PGY 學員操作手冊', b + 'guide/pgy.html'], ['主治使用說明', '主治醫師操作說明', b + 'guide/att.html']];
+      h += '<p class="small muted no-print">登入頁的 QR 可以印出來貼在 station 電腦；使用說明的 QR 可以放在新人訓練的投影片或講義。登入後左上角也有「使用說明」（PGY 看 PGY 版、主治看主治版）。</p>';
+      h += '<div class="ad-cards urlq">' + U.map(function (u) { return '<div class="ad-card"><div class="ad-cn">' + esc(u[0]) + '</div>' + ED.qrSvg(u[2]) + '<div class="hint">' + esc(u[1]) + '</div><div class="url">' + esc(u[2].replace(/^https?:\/\//, '')) + '</div></div>'; }).join('') + '</div>';
+      return view(h);
+    }
     if (S.cards) {
       if (!S.cards.cards.length) h += '<p class="empty">' + ED.monthLabel(S.cards.month) + '班表上沒有 PGY，也沒有預定這個月來的 PGY（可以在「人員 → PGY → 手動新增 PGY」先加）。</p>';
       h += '<div class="ad-cards">' + S.cards.cards.map(function (c) {
@@ -1164,8 +1172,9 @@
         if (!yes) return;
         adm('sendLinks', { names: names }).then(function (d) { ED.toast(d.message); }, function (er) { ED.toast(er.message); });
       });
-    } else if (act === 'cards') {
-      adm('qrCards', { month: S.cardMonth || now() }).then(function (d) { S.cards = d; vQr(); }, function (er) { ED.toast(er.message); });
+    } else if (act === 'urlqr') { S.urlQr = true; S.cards = null; vQr(); }
+    else if (act === 'cards') {
+      adm('qrCards', { month: S.cardMonth || now() }).then(function (d) { S.cards = d; S.urlQr = false; vQr(); }, function (er) { ED.toast(er.message); });
     } else if (act === 'print') window.print();
     else if (act === 'savebank') saveBank();
     else if (act === 'csv') { var mm = S.evals.month; xlsxDownload('評量紀錄_' + mm + '.xlsx', [{ name: mm, rows: evalRows(S.evals.list) }, { name: 'Procedure', rows: procRows(S.evals.list) }]); }

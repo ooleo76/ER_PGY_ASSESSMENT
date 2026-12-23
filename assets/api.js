@@ -1,7 +1,7 @@
 /* ED — 每一頁共用：呼叫後台、登入狀態、本機記憶（先顯示上次的資料再更新）、版本標示 */
 var ED = (function () {
   'use strict';
-  var VERSION = 'v3.10.0';
+  var VERSION = 'v3.10.1';
   // 網頁與後台只要前兩碼一樣（v3.4.x）就是同一套介面：只改網頁的小版本（例如 v3.4.1）不用重新部署 Apps Script
   // 版本比大小要一段一段比數字（v3.10 比 v3.9 新；用文字比會弄反）
   function verLt(a, b) { var x = String(a || '').replace(/^v/, '').split('.'), y = String(b || '').replace(/^v/, '').split('.'); for (var i = 0; i < 3; i++) { var p = +x[i] || 0, q = +y[i] || 0; if (p !== q) return p < q; } return false; }
@@ -52,11 +52,14 @@ var ED = (function () {
       return '<button type="button" class="mchip" data-act="month" data-v="' + m + '" aria-pressed="' + (m === cur) + '" title="' + esc(monthLabel(m)) + '">' + (+m.slice(5, 7)) + ' 月</button>';
     }).join('') + '</span>';
   }
+  // 使用說明（v3.11）：PGY 看 PGY 學員操作手冊，主治看主治醫師操作說明；另開分頁，看完關掉就回到系統
+  function guideUrl(kind) { return base() + 'guide/' + (kind === 'att' ? 'att' : 'pgy') + '.html'; }
+  function guideLink(kind) { return '<div class="tl"><a class="hb" href="' + esc(guideUrl(kind)) + '" target="_blank" rel="noopener">使用說明</a></div>'; }
   function base() { return location.href.replace(/#.*$/, '').replace(/[?].*$/, '').replace(/[^/]*$/, '').replace(/\/(e|me|att|lookup|admin)\/$/, '/'); }
-  // 標題置中＋左上角版本號
+  // 標題置中；版本號在上方中間，左上角放「使用說明」（登入後依身分），右上角放按鈕
   function header(title, o) {
     o = o || {};
-    return '<header class="top' + (o.cls ? ' ' + o.cls : '') + '"><div class="in"><span class="ver" title="網頁版本' + (server.v ? '；後台 ' + esc(server.v) : '') + '">' + VERSION + '</span>' +
+    return '<header class="top' + (o.cls ? ' ' + o.cls : '') + '"><div class="in">' + (o.left || '') + '<span class="ver" title="網頁版本' + (server.v ? '；後台 ' + esc(server.v) : '') + '">' + VERSION + '</span>' +
       (o.right || '') + '<h1>' + title + '</h1>' + (o.sub ? '<div class="sub">' + o.sub + '</div>' : '') + (o.extra || '') + '</div></header>';
   }
 
@@ -145,7 +148,7 @@ var ED = (function () {
     if (!months || months.length < 2) return '<span>' + esc(monthLabel(cur)) + '</span>';
     return '<select data-act="month" aria-label="月份">' + months.map(function (m) { return '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + monthLabel(m) + '</option>'; }).join('') + '</select>';
   }
-  return { VERSION: VERSION, sameApi: sameApi, verLt: verLt, versionWarn: versionWarn, oldBackend: oldBackend, C: C, server: server, store: store, esc: esc, hash: hash, toast: toast, md: md, monthLabel: monthLabel, hash2: hashParams, hashParams: hashParams, qrSvg: qrSvg,
+  return { VERSION: VERSION, guideUrl: guideUrl, guideLink: guideLink, sameApi: sameApi, verLt: verLt, versionWarn: versionWarn, oldBackend: oldBackend, C: C, server: server, store: store, esc: esc, hash: hash, toast: toast, md: md, monthLabel: monthLabel, hash2: hashParams, hashParams: hashParams, qrSvg: qrSvg,
     badge: badge, status: status, statusLabel: statusLabel, monthChips: monthChips, base: base, header: header, sess: sess, setSess: setSess, clearSess: clearSess, ready: ready, post: post, call: call,
     cacheKey: cacheKey, clearCache: clearCache, putCache: putCache, swr: swr, fail: fail, loading: loading, monthSelect: monthSelect };
 })();

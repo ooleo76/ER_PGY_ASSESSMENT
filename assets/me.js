@@ -10,7 +10,7 @@
       function (e) { ED.fail(root, e, start); }).then(function () { var u = root.querySelector('.upd'); if (u) u.remove(); });
   }
   function draw(cached) {
-    var me = D.me, h = ED.header(esc(me.name) + ' ' + ED.badge(me.grade || me.title), { sub: ED.monthChips(D.months, D.month) + (me.school ? '<span>' + esc(me.school) + '</span>' : '') + (cached ? '<span class="upd">更新中…</span>' : '') });
+    var me = D.me, h = ED.header(esc(me.name) + ' ' + ED.badge(me.grade || me.title), { left: me.title === 'PGY' ? ED.guideLink('pgy') : '', sub: ED.monthChips(D.months, D.month) + (me.school ? '<span>' + esc(me.school) + '</span>' : '') + (cached ? '<span class="upd">更新中…</span>' : '') });
     h += '<main class="wrap">' + Views.me(D) + '<p class="small muted center" style="margin-top:20px">個人連結請勿轉傳。也可以到首頁用人事號登入。</p><p class="foot">網頁 ' + ED.VERSION + '</p></main>';
     root.innerHTML = h;
     if (window.Charts) Charts.bindTips(root);
